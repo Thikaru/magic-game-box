@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ビートでうて!ことばメロディ — DAILY GAMES</title>
+<style>
+  :root { --bg1:#2a1b4a; --bg2:#4a2a6a; --ink:#fff; --accent:#ff5fa2; --dark:#b8326f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,var(--bg1),var(--bg2)); color:var(--ink); min-height:100vh; }
+  .wrap { max-width:460px; margin:0 auto; padding:12px 12px 40px; }
+  header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+  header a { color:var(--ink); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--accent);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { font-size:1.1rem; }
+  .hud { display:flex; justify-content:space-between; gap:4px; font-weight:700; font-size:.85rem; margin-bottom:6px; flex-wrap:wrap; }
+  .hud span { background:rgba(255,255,255,.14); border-radius:8px; padding:4px 7px; }
+  .stage { display:grid; }
+  .stage > * { grid-area:1 / 1; align-self:start; }
+  canvas { display:block; width:100%; height:auto; border:3px solid rgba(255,255,255,.6); border-radius:12px; background:#1b1033;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none; box-shadow:0 4px 14px rgba(0,0,0,.35); }
+  .overlay { margin:3px; min-height:calc(100% - 6px); align-self:stretch; z-index:5; border-radius:9px; background:rgba(255,255,255,.97);
+    color:#2a1b4a; display:flex; flex-direction:column; align-items:center; text-align:center; padding:12px 12px 16px; overflow:auto; }
+  .overlay h2 { color:var(--dark); font-size:1.2rem; margin:2px 0 6px; }
+  .overlay p { line-height:1.6; font-size:.84rem; margin-bottom:5px; }
+  .overlay .big { font-size:1.7rem; margin:2px 0; }
+  .btn { margin-top:8px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--accent); color:#fff;
+    border:0; border-radius:10px; padding:0 30px; min-height:48px; box-shadow:0 5px 0 var(--dark); cursor:pointer; }
+  .btn:active { transform:translateY(2px); box-shadow:0 3px 0 var(--dark); }
+  .hidden { display:none !important; }
+  .rules { text-align:left; background:#f6ecfb; border-radius:10px; padding:8px 11px; }
+  .tip { font-size:.76rem; opacity:.8; margin-top:4px; }
+  .rank { text-align:left; font-size:.95rem; line-height:1.8; margin:4px 0; }
+  .bar { display:flex; justify-content:flex-end; margin-top:8px; }
+  .toggle { font-family:inherit; font-size:.85rem; font-weight:700; color:#fff; background:rgba(255,255,255,.16);
+    border:1px solid rgba(255,255,255,.4); border-radius:9px; min-height:44px; padding:0 12px; cursor:pointer; }
+  .pad { display:grid; grid-template-columns:repeat(auto-fill, minmax(46px, 1fr)); gap:6px; margin-top:8px; }
+  .pad button { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:1.35rem; font-weight:700; min-height:54px;
+    border:0; border-radius:10px; color:#2a1b4a; background:#fff; box-shadow:0 4px 0 #9a7cc0; touch-action:manipulation;
+    user-select:none; -webkit-user-select:none; cursor:pointer; }
+  .pad button.v { background:#ffd1e6; box-shadow:0 4px 0 #d0679a; }
+  .pad button.on { transform:translateY(3px); box-shadow:0 1px 0 #9a7cc0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎤 ことばメロディ</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudStage">ステージ1</span>
+    <span id="hudCombo">🔥 0</span>
+    <span id="hudScore">⭐ 0</span>
+  </div>
+
+  <div class="stage">
+    <canvas id="game" width="360" height="300"></canvas>
+
+    <div class="overlay" id="intro">
+      <h2>ビートでうて!<br>ことばメロディ</h2>
+      <div class="big">🎵⌨️🍉</div>
+      <div class="rules">
+        <p>🎵 ことばのローマ字が<b>おんぷ</b>になって右からながれてくる。左の<b>まる</b>にかさなった瞬間に、その文字のキーをうとう!</p>
+        <p>🎹 <b>大きいピンク</b>=ぼいん(a i u e o)、<b>小さい水色</b>=しいん。ぼいんをうつたびに音がなり、ことばが<b>メロディ</b>になるよ。</p>
+        <p>👀 ステージ1は文字が見える。ステージ2は<b>とちゅうで文字がきえる</b>!ステージ3は<b>ひらがなだけ</b>…おんぷはまっしろ!</p>
+        <p>💗 ミス・うちまちがいで<b>ボルテージ</b>がへる。0になったらおしまい。1ことばノーミスでボーナス!</p>
+      </div>
+      <p class="tip">⌨ キーボードでローマ字入力 / 📱 下の文字ボタンをタップ / Enterでスタート</p>
+      <button class="btn" id="startBtn">スタート</button>
+    </div>
+
+    <div class="overlay hidden" id="result">
+      <h2 id="resultTitle"></h2>
+      <div class="big" id="resultBig"></div>
+      <div class="rank" id="resultRank"></div>
+      <p id="resultText"></p>
+      <button class="btn" id="nextBtn">つぎのステージへ</button>
+      <button class="btn" id="retryBtn">もういちど</button>
+    </div>
+  </div>
+
+  <div class="bar"><button class="toggle" id="padToggle" type="button">🎮 コントローラ</button></div>
+  <div class="pad" id="pad"></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
