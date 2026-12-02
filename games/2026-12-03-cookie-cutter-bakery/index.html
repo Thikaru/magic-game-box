@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>かたぬき!クリスマスクッキー工房 — DAILY GAMES</title>
+<style>
+  :root { --gold:#ffd23f; --paper:#fffdf5; --ink:#2a1a10; --red:#e8434f; --green:#3fae6a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,'Hiragino Maru Gothic ProN','Hiragino Sans',sans-serif;
+    background:radial-gradient(circle at 50% 0%,#5a2a1c,#2a120c 70%); color:var(--paper); min-height:100vh; }
+  .wrap { max-width:520px; margin:0 auto; padding:8px 8px 24px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap; }
+  header a { color:var(--paper); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--gold); font-size:.95rem; }
+  .hud { display:flex; justify-content:space-between; gap:6px; font-weight:700; font-size:.85rem; margin-bottom:4px; color:#ffe6cc; flex-wrap:wrap; }
+  .meter { text-align:center; font-size:.8rem; font-weight:700; min-height:1.3em; color:#fff; }
+  #msg { text-align:center; font-size:.85rem; font-weight:700; min-height:1.4em; margin-bottom:4px; color:#ffe9a8; }
+  .cutters { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; margin-bottom:6px; }
+  .cutter { position:relative; width:58px; height:58px; border-radius:12px; border:2px solid rgba(255,255,255,.35);
+    background:rgba(255,255,255,.08); cursor:pointer; padding:0; touch-action:manipulation; }
+  .cutter canvas { width:100%; height:100%; display:block; }
+  .cutter.sel { border-color:var(--gold); background:rgba(255,210,63,.22); box-shadow:0 0 0 2px var(--gold); }
+  .cutter.done { opacity:.3; }
+  .cutter .cnt { position:absolute; right:-4px; top:-6px; background:var(--red); color:#fff; font-weight:700; font-size:.75rem;
+    border-radius:10px; padding:1px 6px; border:2px solid #fff; }
+  .cutter.done .cnt { background:var(--green); }
+  .stage { position:relative; width:min(calc(100vw - 16px), 380px); margin:0 auto; }
+  #game { display:block; width:100%; aspect-ratio:1/1; border:3px solid var(--gold); border-radius:12px; background:#5b5f66; touch-action:none; }
+  .overlay { position:absolute; inset:3px; border-radius:9px; background:rgba(30,14,8,.95);
+    display:flex; flex-direction:column; align-items:center; text-align:center; padding:12px 10px; overflow-y:auto; justify-content:center; }
+  .overlay h2 { color:var(--gold); font-size:1.2rem; margin-bottom:8px; }
+  .overlay p { line-height:1.6; font-size:.83rem; margin-bottom:6px; }
+  .overlay .small { font-size:.76rem; opacity:.9; }
+  .overlay .big { font-size:1.6rem; font-weight:700; color:var(--gold); }
+  .btn { margin-top:8px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:10px; padding:0 30px; min-height:48px; box-shadow:0 5px 0 #b8912a; cursor:pointer; flex-shrink:0; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .hidden { display:none !important; }
+  .ctrl { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:min(calc(100vw - 16px), 380px); margin:8px auto 0; }
+  .ctrl button { min-height:50px; font-family:inherit; font-size:1rem; font-weight:700; color:#fff;
+    background:rgba(255,255,255,.12); border:2px solid rgba(255,255,255,.4); border-radius:12px;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none; cursor:pointer; }
+  .ctrl button:active { background:rgba(255,210,63,.5); }
+  .ctrl button:disabled { opacity:.35; }
+  .ctrl button.pulse { animation:pulse .7s infinite alternate; }
+  @keyframes pulse { from { box-shadow:0 0 0 0 rgba(255,210,63,.9); } to { box-shadow:0 0 0 6px rgba(255,210,63,0); border-color:var(--gold); } }
+  .help { text-align:center; font-size:.72rem; opacity:.75; margin-top:8px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🍪 かたぬき!クリスマスクッキー工房</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+  <div class="hud">
+    <span id="hudStage">ステージ 1/5</span>
+    <span id="hudLife">❤️❤️❤️</span>
+    <span id="hudHard">生地:ふわふわ</span>
+    <span id="hudScore">0てん</span>
+  </div>
+  <div class="cutters" id="cutters"></div>
+  <div id="meter" class="meter"></div>
+  <div id="msg"></div>
+
+  <div class="stage">
+    <canvas id="game"></canvas>
+
+    <div class="overlay" id="startOv">
+      <h2>🍪 クリスマスクッキー工房</h2>
+      <p>上の<b>ちゅうもん</b>のクッキーを、生地から型でぜんぶぬこう!すきまだらけにぬくと<b>生地がたりなく</b>なるよ。</p>
+      <p><b>🔄こねなおし</b>:のこりの生地を1まいにまとめる。でもこねるほど生地が<b>かたく</b>なって点がへる。</p>
+      <p class="small">🔥こげはぬけない / 🍫チップ入り+20点 / ぬけなくなると❤️-1</p>
+      <p class="small">🎮 タップで型をおく→もういちどタップでぬく(ドラッグで位置あわせ・マウスはクリック1回)<br>⌨️ 矢印 / R回転 / スペースでぬく / 1〜9型 / Xこねなおし</p>
+      <button class="btn" id="startBtn">スタート</button>
+    </div>
+
+    <div class="overlay hidden" id="clearOv">
+      <h2 id="clearTitle">やきあがり!</h2>
+      <p id="clearMsg"></p>
+      <button class="btn" id="nextBtn">つぎへ</button>
+    </div>
+
+    <div class="overlay hidden" id="endOv">
+      <h2 id="endTitle">ゲームオーバー</h2>
+      <p class="big" id="endScore">0てん</p>
+      <p id="endMsg"></p>
+      <button class="btn" id="retryBtn">もういちど</button>
+    </div>
+  </div>
+
+  <div class="ctrl">
+    <button id="bRot">↻ まわす</button>
+    <button id="bKnead">🔄 こねなおし(2)</button>
+  </div>
+  <p class="help">ヒント:かべや他の穴にぴったりくっつけてぬくと、生地がむだにならないよ</p>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
