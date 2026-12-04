@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ひらいてピタリ!きりがみスノー — DAILY GAMES</title>
+<style>
+  :root { --night:#12244a; --ice:#bfe6ff; --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; --mint:#7fe0c2; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,#12244a,#0a1530); color:var(--snow); min-height:100vh; }
+  .wrap { max-width:480px; margin:0 auto; padding:12px 12px 32px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--ice);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--ice); font-size:1.1rem; }
+  .hud { display:flex; justify-content:space-between; gap:4px; font-size:.82rem; margin-bottom:8px; font-weight:700; flex-wrap:wrap; }
+  .hud span { background:rgba(255,255,255,.08); border-radius:8px; padding:4px 7px; }
+  .hud #hudTime.low { background:var(--red); }
+  .stage { position:relative; }
+  .top { display:flex; gap:10px; align-items:stretch; margin-bottom:8px; }
+  .tgtBox { width:42%; flex:none; }
+  .tgtBox .lbl { font-size:.75rem; font-weight:700; color:var(--gold); margin-bottom:3px; }
+  .info { flex:1; min-width:0; background:rgba(255,255,255,.07); border-radius:10px; padding:8px 10px; font-size:.8rem; line-height:1.5; }
+  .info b { color:var(--gold); }
+  .info .fold { font-size:1rem; font-weight:800; color:var(--ice); margin-bottom:4px; }
+  canvas { display:block; width:100%; height:auto; border-radius:12px; touch-action:none; user-select:none;
+    -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
+  #target { border:3px solid var(--gold); background:#2a4a85; }
+  #work { border:3px solid var(--ice); background:#2a4a85; }
+  .btns { display:flex; gap:8px; margin-top:10px; }
+  .btns button { font-family:inherit; font-weight:700; border:0; border-radius:12px; min-height:52px; cursor:pointer;
+    touch-action:manipulation; font-size:.95rem; }
+  .btns button:disabled { opacity:.45; cursor:default; }
+  #peekBtn { flex:1; background:#5b7bd5; color:#fff; box-shadow:0 4px 0 #34529e; }
+  #resetBtn { flex:1; background:#6c7a99; color:#fff; box-shadow:0 4px 0 #475472; }
+  #openBtn { flex:1.6; background:var(--gold); color:var(--ink); box-shadow:0 4px 0 #b8912a; font-size:1.1rem; }
+  .btns button:active:not(:disabled) { transform:translateY(3px); box-shadow:none; }
+  .overlay { position:absolute; inset:0; border-radius:12px; background:rgba(10,21,48,.95);
+    display:flex; flex-direction:column; align-items:center; text-align:center; padding:18px 14px; overflow-y:auto; z-index:5; }
+  .overlay h2 { color:var(--ice); font-size:1.35rem; margin-bottom:10px; line-height:1.4; }
+  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
+  .overlay .box { background:rgba(255,255,255,.07); border-radius:10px; padding:10px 12px; text-align:left; margin:6px 0; width:100%; }
+  .btn { margin-top:14px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .hidden { display:none !important; }
+  .big { font-size:2rem; color:var(--gold); font-weight:800; margin:6px 0; }
+  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.8rem; }
+  .toast { position:absolute; left:50%; bottom:72px; transform:translateX(-50%); background:rgba(10,21,48,.9); color:var(--gold);
+    font-weight:800; font-size:1.3rem; padding:10px 18px; border-radius:12px; pointer-events:none; white-space:nowrap; z-index:4; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>❄️ ひらいてピタリ!きりがみスノー</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudStage">ステージ 1/6</span>
+    <span id="hudLife">❤️❤️❤️</span>
+    <span id="hudTime">⏱ 45</span>
+    <span id="hudScore">0てん</span>
+  </div>
+
+  <div class="stage">
+    <div class="top">
+      <div class="tgtBox">
+        <div class="lbl">🖼 おてほん(ひらいた形)</div>
+        <canvas id="target" width="200" height="200"></canvas>
+      </div>
+      <div class="info">
+        <div class="fold" id="foldName">2つおり</div>
+        <div id="infoText">おてほんとおなじになるように、おった紙を切ろう。</div>
+      </div>
+    </div>
+    <canvas id="work" width="360" height="360"></canvas>
+    <div class="toast hidden" id="toast"></div>
+    <div class="btns">
+      <button type="button" id="peekBtn">👀 のぞく ×2</button>
+      <button type="button" id="resetBtn">↺ もどす</button>
+      <button type="button" id="openBtn">✂️ ひらく!</button>
+    </div>
+
+    <div class="overlay" id="intro">
+      <h2>❄️ ひらいてピタリ!<br>きりがみスノー</h2>
+      <p>おりたたんだ紙をチョキチョキ切って、ひらいたときに<br><b>おてほんの雪のもよう</b>とピッタリおなじにしよう!</p>
+      <div class="box">
+        <p>✂️ おった紙のマスを<b>タップ(なぞり)</b>すると切りぬける。もう一度タップでもとにもどる。</p>
+        <p>📄 紙はかさなっているから、1マス切ると<b>おり目でうつった場所</b>もぜんぶ穴になるよ。</p>
+        <p>☁️ ステージ2からはおてほんの一部が<b>くもでかくれる</b>!見えている所をかがみのようにうつして考えよう。</p>
+        <p>👀 「のぞく」でくもを少しだけはらえる(ゲーム中2回)。</p>
+        <p>💔 ひらいてちがったり、時間ぎれになると❤️がへる。2つおり→4つおり→8つおりの6ステージ!</p>
+      </div>
+      <p>キー:<kbd>↑↓←→</kbd>えらぶ <kbd>スペース</kbd>切る <kbd>Enter</kbd>ひらく <kbd>P</kbd>のぞく</p>
+      <button class="btn" id="startBtn">スタート</button>
+    </div>
+
+    <div class="overlay hidden" id="result">
+      <h2 id="resultTitle">おしまい</h2>
+      <p id="resultMsg"></p>
+      <div class="big" id="resultScore">0てん</div>
+      <p id="resultRank"></p>
+      <p id="resultBest"></p>
+      <button class="btn" id="retryBtn">もういちど</button>
+    </div>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
