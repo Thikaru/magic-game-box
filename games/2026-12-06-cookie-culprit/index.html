@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>うそつきはだれ?きえたクッキーじけん — DAILY GAMES</title>
+<style>
+  :root { --bg1:#3a1f1a; --bg2:#1d0f0c; --cream:#fff6e6; --gold:#ffcf4a; --red:#e84a4a; --green:#4cc38a; --ink:#2a1a14; --card:#5a3527; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:radial-gradient(circle at 50% 0%,#5a2d22,var(--bg2) 70%); color:var(--cream); min-height:100vh; }
+  .wrap { max-width:480px; margin:0 auto; padding:12px 12px 32px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  header a { color:var(--cream); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--gold);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--gold); font-size:1.05rem; }
+  .hud { display:flex; justify-content:space-between; gap:4px; font-size:.8rem; margin-bottom:8px; font-weight:700; flex-wrap:wrap; }
+  .hud span { background:rgba(255,255,255,.08); border-radius:8px; padding:4px 7px; }
+  .hud #hudTime.low { background:var(--red); }
+  .stage { position:relative; min-height:640px; }
+  .scene { display:flex; gap:10px; align-items:center; background:rgba(255,255,255,.07); border-radius:12px; padding:8px 10px; margin-bottom:6px; }
+  .scene .icon { font-size:2.2rem; position:relative; }
+  .scene .icon::after { content:'❓'; position:absolute; right:-10px; top:-6px; font-size:1rem; }
+  .scene .txt { font-size:.9rem; line-height:1.45; }
+  .scene b, .rule b { color:var(--gold); }
+  .rule { font-size:.8rem; font-weight:700; background:#7a2e2e; border:2px dashed var(--gold); border-radius:10px; padding:5px 9px; margin-bottom:8px; }
+  .cards { display:flex; flex-direction:column; gap:7px; }
+  .card { display:grid; grid-template-columns:58px 1fr 86px; gap:6px; align-items:center; background:var(--card);
+    border:3px solid transparent; border-radius:12px; padding:6px; }
+  .card.sel { border-color:#ffe9a8; }
+  .card.honest { background:#2f5a45; }
+  .card.liar { background:#6b2f35; }
+  .card.culprit { border-color:var(--gold); box-shadow:0 0 0 2px var(--gold), 0 0 14px rgba(255,207,74,.6); }
+  .card.wrongpick { border-color:#fff; border-style:dashed; }
+  .who { display:flex; flex-direction:column; align-items:center; position:relative; }
+  .who .face { font-size:1.9rem; line-height:1.1; }
+  .who .nm { font-size:.66rem; font-weight:700; white-space:nowrap; }
+  .who .num { position:absolute; left:-2px; top:-4px; font-size:.62rem; background:rgba(0,0,0,.35); border-radius:6px; padding:0 4px; }
+  .bubble { background:var(--cream); color:var(--ink); border-radius:12px; padding:6px 8px; font-size:.8rem; line-height:1.4; min-width:0; word-break:break-all; position:relative; }
+  .bubble::before { content:''; position:absolute; left:-7px; top:50%; margin-top:-6px; border:6px solid transparent; border-right-color:var(--cream); border-left:0; }
+  .bubble b { color:#c0392b; }
+  .bubble.hiddenSt { background:rgba(255,255,255,.15); color:rgba(255,246,230,.7); }
+  .bubble.hiddenSt::before { border-right-color:rgba(255,255,255,.15); }
+  .bubble.unheard { opacity:.85; }
+  .bubble .tag { margin-top:3px; font-size:.74rem; font-weight:800; color:#333; }
+  .cbtns { display:flex; flex-direction:column; gap:5px; }
+  .cbtns button { font-family:inherit; font-weight:700; font-size:.8rem; border:0; border-radius:10px; min-height:44px; cursor:pointer;
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  .cbtns .ask { background:#4f86d9; color:#fff; box-shadow:0 3px 0 #2f5ea8; }
+  .cbtns .acc { background:var(--gold); color:var(--ink); box-shadow:0 3px 0 #b8912a; }
+  .cbtns .acc.armed { background:var(--red); color:#fff; box-shadow:0 3px 0 #9c2a2a; }
+  .cbtns button:disabled { opacity:.5; cursor:default; }
+  .cbtns .ask:disabled { background:#55627a; box-shadow:none; }
+  .cbtns button:active:not(:disabled) { transform:translateY(2px); box-shadow:none; }
+  .panel { margin-top:10px; background:rgba(0,0,0,.35); border-radius:12px; padding:10px 12px; text-align:center; font-size:.86rem; line-height:1.55; }
+  .panel .good { color:var(--green); font-weight:800; font-size:1.05rem; }
+  .panel .bad { color:#ff8080; font-weight:800; font-size:1.05rem; }
+  .panel small { opacity:.8; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.05rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:12px; padding:0 30px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; touch-action:manipulation; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .overlay { position:absolute; inset:0; border-radius:12px; background:rgba(29,15,12,.96);
+    display:flex; flex-direction:column; align-items:center; text-align:center; padding:16px 14px; overflow-y:auto; z-index:5; }
+  .overlay h2 { color:var(--gold); font-size:1.3rem; margin-bottom:8px; line-height:1.4; }
+  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
+  .overlay b { color:var(--gold); }
+  .overlay .box { background:rgba(255,255,255,.07); border-radius:10px; padding:10px 12px; text-align:left; margin:6px 0; width:100%; }
+  .overlay .ex { background:var(--cream); color:var(--ink); border-radius:10px; padding:8px 10px; text-align:left; width:100%; font-size:.8rem; line-height:1.55; }
+  .overlay .ex b { color:#c0392b; }
+  .hidden { display:none !important; }
+  .big { font-size:2rem; color:var(--gold); font-weight:800; margin:6px 0; }
+  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🕵️ うそつきはだれ?きえたクッキーじけん</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudStage">ステージ1 ・ じけん 1/10</span>
+    <span id="hudLife">❤️❤️❤️</span>
+    <span id="hudTime">⏱ 45</span>
+    <span id="hudScore">0てん</span>
+  </div>
+
+  <div class="stage">
+    <div class="scene">
+      <div class="icon" id="sceneIcon">🍪</div>
+      <div class="txt" id="sceneText">サンタさんの<b>クッキー</b>がきえた!<br>たべちゃったのはだれ?</div>
+    </div>
+    <div class="rule" id="ruleChip">📜 はんにんだけがうそつき</div>
+    <div class="cards" id="cards"></div>
+    <div class="panel hidden" id="panel">
+      <div id="panelMsg"></div>
+      <button type="button" class="btn" id="nextBtn">つぎのじけんへ ▶</button>
+    </div>
+
+    <div class="overlay" id="intro">
+      <h2>🕵️ うそつきはだれ?<br>きえたクッキーじけん</h2>
+      <p>サンタさんのおかしを、だれかがこっそりたべちゃった!<br>どうぶつたちの<b>はなし</b>から、<b>はんにんを1ぴき</b>見つけよう。</p>
+      <div class="box">
+        <p>💬 「きく」で、その子の言いぶんがわかる。<b>きかずに当てるほど高得点</b>!</p>
+        <p>📜 じけんごとに<b>うそつきのルール</b>がある。うそつきは言うことがぜんぶうそ、しょうじきものはぜんぶほんとう。</p>
+        <p>👉 「はんにん」を2回おすと決定。まちがい・時間ぎれは❤️-1。</p>
+        <p>🔄 ステージが進むと<b>ルールがかわる</b>!4ステージ・10じけんをかいけつしよう。</p>
+      </div>
+      <div class="ex">
+        <b>れい</b>(はんにんだけがうそつき)<br>
+        🦊「ぼくはたべてないよ!」<br>
+        🐰「🦊がたべてるのを見たよ!」<br>
+        🐧「🐰はほんとうのことを言ってるよ。」<br>
+        → 🐰がうそつき(=はんにん)なら🐧もうそつきになって、うそつきが2ひきになっちゃう。だから🐰と🐧はほんとう → はんにんは<b>🦊</b>!
+      </div>
+      <p style="margin-top:6px">キー:<kbd>↑↓</kbd>/<kbd>1〜5</kbd>えらぶ <kbd>スペース</kbd>きく <kbd>Enter</kbd>はんにん(2回)</p>
+      <button type="button" class="btn" id="startBtn">スタート</button>
+    </div>
+
+    <div class="overlay hidden" id="stageOv">
+      <h2 id="stageTitle">ステージ1</h2>
+      <p>📜 こんどのルール</p>
+      <div class="box"><p id="stageRule"></p></div>
+      <p>うそつきは<b>いつもうそ</b>、しょうじきものは<b>いつもほんとう</b>を言うよ。</p>
+      <button type="button" class="btn" id="stageGo">そうさかいし!</button>
+    </div>
+
+    <div class="overlay hidden" id="result">
+      <h2 id="resultTitle">おしまい</h2>
+      <p id="resultMsg"></p>
+      <div class="big" id="resultScore">0てん</div>
+      <p id="resultRank"></p>
+      <p id="resultBest"></p>
+      <button type="button" class="btn" id="retryBtn">もういちど</button>
+    </div>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
