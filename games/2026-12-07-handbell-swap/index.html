@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>とりかえっこ!ハンドベルせいかたい — DAILY GAMES</title>
+<style>
+  :root { --night:#1a1638; --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; --green:#3fae6a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,#1a1638,#0e0c22); color:var(--snow); min-height:100vh;
+    -webkit-user-select:none; user-select:none; }
+  .wrap { max-width:480px; margin:0 auto; padding:12px 12px 32px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--gold); font-size:1.05rem; }
+  .hud { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:.82rem; margin-bottom:8px; font-weight:700; }
+  .hud > span { background:rgba(255,255,255,.08); border-radius:8px; padding:4px 8px; white-space:nowrap; }
+  .gauge { flex:1; height:14px; background:rgba(255,255,255,.12); border-radius:7px; overflow:hidden; min-width:60px; }
+  .gauge i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#ff7aa8,#ffd23f); transition:width .15s; }
+  .stage { position:relative; }
+  canvas { display:block; width:100%; height:auto; border:3px solid var(--gold); border-radius:12px; background:#221d4a;
+    touch-action:none; -webkit-tap-highlight-color:transparent; }
+  .overlay { position:absolute; inset:3px; border-radius:9px; background:rgba(16,13,40,.94);
+    display:flex; flex-direction:column; align-items:center; text-align:center; padding:18px 14px; overflow-y:auto; }
+  .overlay h2 { color:var(--gold); font-size:1.3rem; margin-bottom:8px; line-height:1.4; }
+  .overlay p { line-height:1.6; font-size:.84rem; margin-bottom:5px; }
+  .overlay .box { background:rgba(255,255,255,.07); border-radius:10px; padding:9px 11px; text-align:left; margin:5px 0; width:100%; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .hidden { display:none !important; }
+  .pads { display:flex; gap:10px; margin-top:10px; }
+  .pad { flex:1; min-height:84px; font-family:inherit; font-size:1.05rem; font-weight:800; color:#fff; border:0; border-radius:16px;
+    background:#555; box-shadow:0 6px 0 rgba(0,0,0,.35); touch-action:none; cursor:pointer; line-height:1.3;
+    text-shadow:0 1px 2px rgba(0,0,0,.5); -webkit-tap-highlight-color:transparent; }
+  .pad.on { transform:translateY(4px); box-shadow:0 2px 0 rgba(0,0,0,.35); filter:brightness(1.25); }
+  .pad small { display:block; font-size:.72rem; font-weight:600; opacity:.85; }
+  .big { font-size:2rem; color:var(--gold); font-weight:800; margin:6px 0; }
+  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
+  .lanes { display:flex; gap:3px; justify-content:center; margin:4px 0; flex-wrap:wrap; }
+  .lanes b { display:inline-block; min-width:34px; border-radius:6px; padding:1px 4px; color:#fff; font-size:.8rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔔 とりかえっこ!ハンドベルせいかたい</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudStage">きょく 1/3</span>
+    <div class="gauge" title="ハーモニー"><i id="gaugeBar"></i></div>
+    <span id="hudScore">0てん</span>
+  </div>
+
+  <div class="stage">
+    <canvas id="game" width="360" height="520"></canvas>
+
+    <div class="overlay" id="intro">
+      <h2>🔔 とりかえっこ!<br>ハンドベルせいかたい</h2>
+      <p>どうぶつたちとハンドベルでクリスマスの曲をえんそうしよう!</p>
+      <div class="box">
+        <p>🎵 6つの音のベルがあって、<b>あなたは左手と右手で2つ</b>もっているよ。</p>
+        <div class="lanes"><b style="background:#e8414f">ド</b><b style="background:#f08a2c">レ</b><b style="background:#d9b21c">ミ</b><b style="background:#3fae6a">ファ</b><b style="background:#3c7fe0">ソ</b><b style="background:#9a5be0">ラ</b></div>
+        <p>⬇ ふってくるおんぷが線にかさなる時、<b>じぶんのベルの音</b>なら、そのベルをもつ手のボタンをおそう。ほかの音はどうぶつがならしてくれるよ。</p>
+        <p>🎁 <b>こうかん</b>がくると、あなたのベルとどうぶつのベルが<b>とりかえっこ</b>!もつ音がかわるよ。</p>
+        <p>🧤 きょく3は<b>ベルが手ぶくろでかくれる</b>!こうかんの一しゅんだけ見えるので、いまの音をおぼえてならそう。</p>
+        <p>💔 ならしわすれ・まちがいでハーモニーゲージがへる。0になったらおしまい。</p>
+      </div>
+      <p>そうさ:下の🫲ひだり/みぎ🫱ボタン・画面の左右タップ<br>キー <kbd>F</kbd>/<kbd>←</kbd> = ひだり、<kbd>J</kbd>/<kbd>→</kbd> = みぎ</p>
+      <button class="btn" id="startBtn">スタート</button>
+    </div>
+
+    <div class="overlay hidden" id="between">
+      <h2 id="betweenTitle">きょく2</h2>
+      <p id="betweenMsg"></p>
+      <button class="btn" id="nextBtn">えんそうする!</button>
+    </div>
+
+    <div class="overlay hidden" id="result">
+      <h2 id="resultTitle">おしまい</h2>
+      <p id="resultMsg"></p>
+      <div class="big" id="resultScore">0てん</div>
+      <p id="resultDetail"></p>
+      <p id="resultBest"></p>
+      <button class="btn" id="retryBtn">もういちど</button>
+    </div>
+  </div>
+
+  <div class="pads">
+    <button type="button" class="pad" id="padL">🫲 ひだり<small id="padLsub">F / ←</small></button>
+    <button type="button" class="pad" id="padR">みぎ 🫱<small id="padRsub">J / →</small></button>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
