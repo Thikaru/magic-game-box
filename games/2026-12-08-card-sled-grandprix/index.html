@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>だしあいカード!そりグランプリ — DAILY GAMES</title>
+<style>
+  :root { --night:#16284a; --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; --green:#3fae6a; --ice:#cfe8ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,#1d3566,#0f1b36); color:var(--snow); min-height:100vh;
+    -webkit-user-select:none; user-select:none; }
+  .wrap { max-width:480px; margin:0 auto; padding:10px 12px 28px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--gold); font-size:1.05rem; }
+  .hud { display:flex; justify-content:space-between; gap:6px; font-size:.8rem; font-weight:700; margin-bottom:6px; flex-wrap:wrap; }
+  .hud span { background:rgba(255,255,255,.1); border-radius:8px; padding:4px 8px; white-space:nowrap; }
+  canvas { display:block; width:100%; height:auto; border:3px solid var(--gold); border-radius:12px; background:#eaf4ff;
+    touch-action:manipulation; }
+  .reveal { display:flex; gap:6px; justify-content:center; margin:8px 0 4px; min-height:40px; flex-wrap:wrap; }
+  .reveal div { background:rgba(255,255,255,.12); border-radius:8px; padding:4px 8px; font-weight:800; font-size:.95rem;
+    min-width:62px; text-align:center; border:2px solid transparent; }
+  .reveal div.me { border-color:var(--gold); }
+  .msg { min-height:2.6em; font-size:.84rem; line-height:1.3; text-align:center; background:rgba(0,0,0,.2); border-radius:8px; padding:4px 6px; }
+  .hand { display:flex; gap:8px; margin-top:8px; }
+  .card { flex:1; min-height:92px; font-family:inherit; border:0; border-radius:12px; background:var(--snow); color:var(--ink);
+    box-shadow:0 5px 0 #9fb3cc; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:2px; -webkit-tap-highlight-color:transparent; transition:transform .1s; }
+  .card .n { font-size:2rem; font-weight:900; line-height:1; }
+  .card small { font-size:.68rem; font-weight:700; opacity:.75; }
+  .card.sel { transform:translateY(-8px); box-shadow:0 0 0 4px var(--gold), 0 8px 0 #9fb3cc; }
+  .card.junk { background:#c9c3d6; }
+  .card.drift { background:#bff0ff; }
+  .card:disabled { opacity:.45; cursor:default; }
+  .card.empty { visibility:hidden; }
+  .go { width:100%; margin-top:10px; font-family:inherit; font-weight:800; font-size:1.1rem; background:var(--red); color:#fff;
+    border:0; border-radius:12px; min-height:52px; box-shadow:0 5px 0 #9c2330; cursor:pointer; }
+  .go:disabled { background:#6b6f80; box-shadow:0 5px 0 #44475a; cursor:default; }
+  .go:not(:disabled):active { transform:translateY(3px); box-shadow:0 2px 0 #9c2330; }
+  .pile { font-size:.74rem; opacity:.8; text-align:center; margin-top:6px; }
+  .overlay { position:fixed; inset:0; background:rgba(10,18,40,.95); display:flex; justify-content:center; overflow-y:auto; z-index:10; }
+  .overlay .in { max-width:440px; width:100%; padding:20px 16px 30px; text-align:center; margin:auto 0; }
+  .overlay h2 { color:var(--gold); font-size:1.35rem; margin-bottom:8px; line-height:1.4; }
+  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
+  .overlay .box { background:rgba(255,255,255,.08); border-radius:10px; padding:9px 12px; text-align:left; margin:6px 0; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .hidden { display:none !important; }
+  .big { font-size:2.2rem; color:var(--gold); font-weight:900; margin:6px 0; }
+  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
+  .ranks { margin:8px auto; text-align:left; display:inline-block; font-size:.95rem; line-height:1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🛷 だしあいカード!そりグランプリ</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudTurn">ターン 1</span>
+    <span id="hudRank">いま 2い</span>
+    <span id="hudLeft">ゴールまで 38</span>
+  </div>
+
+  <canvas id="game" width="360" height="270"></canvas>
+
+  <div class="reveal" id="reveal"></div>
+  <div class="msg" id="msg">カードをえらんでね</div>
+
+  <div class="hand" id="hand"></div>
+  <button type="button" class="go" id="goBtn" disabled>カードをえらんでね</button>
+  <div class="pile" id="pile"></div>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="in">
+    <h2>🛷 だしあいカード!<br>そりグランプリ</h2>
+    <p>トナカイ🦌のあなたが、ペンギン・キツネ・クマとそりレース!<br>すすむマスは <b>カード</b> できめるよ。</p>
+    <div class="box">
+      <p>🃏 手札3まいから1まいえらぶと、<b>みんな同時にカードをオープン</b>。</p>
+      <p>🔢 <b>小さい数字の人から</b>じゅんばんにすすむ。とまるマスに先にだれかいたら、<b>その手前でつまる</b>!</p>
+      <p>⚠ オレンジの<b>コーナー</b>は数字がせいげん速度。それより大きいカードでつっこむと<b>スリップ</b>してコーナーで止まり、手札に😵(1マスだけ)がまざる。</p>
+      <p>💨 だれかの<b>1マスうしろをあけて</b>とまると、スリップストリームで<b>+1マス</b>!</p>
+      <p>🎁 マスにぴったり止まると <b>⛸ドリフト</b>カード(コーナーでもスリップしない4)がもらえる。</p>
+      <p>🏁 いちばんにゴールをめざそう!つかったカードはすて札へ。山札がなくなるとまぜなおすよ。</p>
+    </div>
+    <p>そうさ:カードをタップ → 「すすむ!」<br>キー <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> でえらぶ、<kbd>Enter</kbd> / <kbd>Space</kbd> でけってい</p>
+    <button class="btn" id="startBtn">スタート</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="result">
+  <div class="in">
+    <h2 id="resultTitle">ゴール!</h2>
+    <div class="big" id="resultRank">1い</div>
+    <div class="ranks" id="resultList"></div>
+    <p id="resultDetail"></p>
+    <p id="resultBest"></p>
+    <button class="btn" id="retryBtn">もういちど</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
