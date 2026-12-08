@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ビートでふみだせ!ゆきのダンジョン — DAILY GAMES</title>
+<style>
+  :root { --night:#16284a; --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; --ice:#7fd4ff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,#1d3566,#0b1530); color:var(--snow); min-height:100vh;
+    -webkit-user-select:none; user-select:none; }
+  .wrap { max-width:440px; margin:0 auto; padding:8px 12px 24px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--gold); font-size:1rem; }
+  .hud { display:flex; justify-content:space-between; gap:4px; font-size:.78rem; font-weight:700; margin-bottom:6px; flex-wrap:wrap; }
+  .hud span { background:rgba(255,255,255,.1); border-radius:8px; padding:4px 7px; white-space:nowrap; }
+  canvas { display:block; width:100%; height:auto; border:3px solid var(--ice); border-radius:12px; background:#0e1a33;
+    touch-action:none; }
+  .tools { display:flex; justify-content:flex-end; margin-top:6px; }
+  .toggle { font-family:inherit; font-weight:700; font-size:.85rem; background:rgba(255,255,255,.14); color:var(--snow);
+    border:0; border-radius:10px; min-height:44px; padding:0 14px; cursor:pointer; }
+  .pad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,60px); gap:6px;
+    justify-content:center; margin-top:6px; touch-action:none; }
+  .pad button { font-size:1.6rem; border:0; border-radius:14px; background:#fffdf5; color:var(--ink);
+    box-shadow:0 4px 0 #8fa6c4; cursor:pointer; touch-action:none; -webkit-tap-highlight-color:transparent; }
+  .pad button.on { transform:translateY(3px); box-shadow:0 1px 0 #8fa6c4; background:var(--gold); }
+  .pad .c { background:transparent; box-shadow:none; font-size:.7rem; color:#9fb3d6; display:flex; align-items:center;
+    justify-content:center; text-align:center; line-height:1.2; }
+  .overlay { position:fixed; inset:0; background:rgba(8,14,34,.95); display:flex; justify-content:center; overflow-y:auto; z-index:10; }
+  .overlay .in { max-width:440px; width:100%; padding:20px 16px 30px; text-align:center; margin:auto 0; }
+  .overlay h2 { color:var(--gold); font-size:1.3rem; margin-bottom:8px; line-height:1.4; }
+  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
+  .overlay .box { background:rgba(255,255,255,.08); border-radius:10px; padding:9px 12px; text-align:left; margin:6px 0; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .choices { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
+  .choice { font-family:inherit; text-align:left; border:0; border-radius:12px; background:var(--snow); color:var(--ink);
+    min-height:56px; padding:8px 14px; cursor:pointer; box-shadow:0 4px 0 #8fa6c4; font-size:.95rem; font-weight:800; }
+  .choice small { display:block; font-weight:600; font-size:.75rem; opacity:.75; margin-top:2px; }
+  .choice:active { transform:translateY(3px); box-shadow:0 1px 0 #8fa6c4; }
+  .hidden { display:none !important; }
+  .big { font-size:2.2rem; color:var(--gold); font-weight:900; margin:6px 0; }
+  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎅 ビートでふみだせ!ゆきのダンジョン</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudFloor">B1F</span>
+    <span id="hudHp">❤️❤️❤️</span>
+    <span id="hudGift">🎁 0/3</span>
+    <span id="hudCombo">コンボ 0</span>
+    <span id="hudScore">0てん</span>
+  </div>
+
+  <canvas id="game" width="360" height="424"></canvas>
+
+  <div class="tools"><button type="button" class="toggle" id="padToggle">🎮 コントローラ</button></div>
+  <div class="pad hidden" id="pad">
+    <div></div><button type="button" data-d="up" aria-label="うえ">▲</button><div></div>
+    <button type="button" data-d="left" aria-label="ひだり">◀</button><div class="c">ビートに<br>あわせて</div><button type="button" data-d="right" aria-label="みぎ">▶</button>
+    <div></div><button type="button" data-d="down" aria-label="した">▼</button><div></div>
+  </div>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="in">
+    <h2>🎅 ビートでふみだせ!<br>ゆきのダンジョン</h2>
+    <p>ゆきのダンジョンにちらばった🎁プレゼントをあつめて、🪜かいだんから下のフロアへ!<br>
+    でもこのダンジョンでは、<b>音楽のビートにあわせないと1歩もうごけない</b>よ。</p>
+    <div class="box">
+      <p>🥁 ドン!のタイミングで上下左右に1マスうごく。下のバーの線がまんなかの❤️にかさなった時がビート!</p>
+      <p>💥 ずれると「ずれた!」でうごけず、コンボがリセット。ビートをまるごと休んでもコンボはとぎれるよ。</p>
+      <p>⚔️ てきのほうへうごくとこうげき。てきもビートでうごき、となりにいるとかみついてくる。</p>
+      <p>❗ がついたてきは<b>つぎのビートでうごく</b>。❗がないビートにたたけば反げきされない!</p>
+      <p>🎁 3こあつめると🪜がひらく。フロアクリアごとにパワーアップを1つえらべる。B4Fをぬけたらクリア!</p>
+      <p>🔥 コンボ10ごとにとくてん×2、×3…(さいだい×4)</p>
+    </div>
+    <div class="box">
+      <p>🐧 ペンギン:2ビートに1回おってくる(HP1)<br>❄️ ゆきんこ:まいビートふらふら(HP1)<br>⛄ ゆきだるま:2ビートに1回おってくる(HP2)<br>🐻‍❄️ しろくま:2ビートに1回おってくる(HP3)</p>
+    </div>
+    <div class="box">
+      <p>⌨️ <kbd>←↑↓→</kbd> / <kbd>WASD</kbd></p>
+      <p>📱 画面の🎅のとなりをタップ、または🎮コントローラの十字キー</p>
+      <p>🔊 音が出ます(音でリズムをとるゲームです)</p>
+    </div>
+    <button type="button" class="btn" id="startBtn">スタート</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="upgrade">
+  <div class="in">
+    <h2 id="upTitle">B1F クリア!</h2>
+    <p id="upInfo"></p>
+    <p>パワーアップを1つえらんでね</p>
+    <div class="choices" id="choices"></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="result">
+  <div class="in">
+    <h2 id="resTitle">ゲームオーバー</h2>
+    <div class="big" id="resScore">0てん</div>
+    <p id="resInfo"></p>
+    <p id="resBest"></p>
+    <button type="button" class="btn" id="retryBtn">もういちど</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
