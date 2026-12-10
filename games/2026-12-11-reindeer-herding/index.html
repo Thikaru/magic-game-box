@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>おいこめ!トナカイまきば — DAILY GAMES</title>
+<style>
+  :root { --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; --green:#2f8f5b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,#123d2c,#0b1f18); color:var(--snow); min-height:100vh;
+    -webkit-user-select:none; user-select:none; }
+  .wrap { max-width:420px; margin:0 auto; padding:8px 12px 24px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--gold); font-size:1rem; }
+  .hud { display:flex; justify-content:space-between; gap:4px; font-size:.78rem; font-weight:700; margin-bottom:6px; flex-wrap:wrap; }
+  .hud span { background:rgba(255,255,255,.1); border-radius:8px; padding:4px 7px; white-space:nowrap; }
+  .hud .warn { background:var(--red); }
+  .stage { position:relative; }
+  canvas { display:block; width:100%; height:auto; border:3px solid #b97a3f; border-radius:12px; background:#e6f0fb;
+    touch-action:none; cursor:pointer; }
+  .msg { position:absolute; left:8px; right:8px; top:38%; background:rgba(11,31,24,.88); border:2px solid var(--gold);
+    border-radius:10px; padding:8px 10px; font-size:.82rem; font-weight:700; line-height:1.5; text-align:center; pointer-events:none; }
+  .msg small { color:#bfe3cf; font-weight:600; }
+  .ctrl { display:flex; gap:8px; margin-top:8px; }
+  .ctrl button { flex:1; font-family:inherit; font-weight:800; font-size:1.1rem; border:0; border-radius:12px; min-height:54px;
+    background:var(--gold); color:var(--ink); box-shadow:0 4px 0 #b8912a; cursor:pointer; -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation; }
+  .ctrl button:active { transform:translateY(3px); box-shadow:0 1px 0 #b8912a; }
+  .ctrl button:disabled { opacity:.5; cursor:default; }
+  .keys { font-size:.7rem; color:#a9cdb9; text-align:center; margin-top:8px; line-height:1.6; }
+  .overlay { position:fixed; inset:0; background:rgba(8,24,18,.95); display:flex; justify-content:center; overflow-y:auto; z-index:10; }
+  .overlay .in { max-width:440px; width:100%; padding:20px 16px 30px; text-align:center; margin:auto 0; }
+  .overlay h2 { color:var(--gold); font-size:1.3rem; margin-bottom:8px; line-height:1.4; }
+  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
+  .overlay .box { background:rgba(255,255,255,.08); border-radius:10px; padding:9px 12px; text-align:left; margin:6px 0; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .hidden { display:none !important; }
+  .big { font-size:2.2rem; color:var(--gold); font-weight:900; margin:6px 0; }
+  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🦌 おいこめ!トナカイまきば</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudStage">ステージ 1/6</span>
+    <span id="hudTime">⏱️ 60</span>
+    <span id="hudCount">🦌 0/3</span>
+    <span id="hudScore">0てん</span>
+  </div>
+
+  <div class="stage">
+    <canvas id="game" width="360" height="540"></canvas>
+    <div class="msg hidden" id="msg"></div>
+  </div>
+  <div class="ctrl">
+    <button type="button" id="barkBtn">🐶 ワン!</button>
+  </div>
+  <p class="keys">📱 がめんをおしたまま うごかすと🐕がついてくる<br>⌨️ <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> いどう <kbd>Space</kbd> ワン!</p>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="in">
+    <h2>🦌 おいこめ!<br>トナカイまきば</h2>
+    <p>イブのまえなのに、サンタのトナカイたちが<br>まきばからにげだした!<br>
+    <b>ぼくはまきば犬🐕</b>。トナカイを<b>さくの中へおいこもう</b>。</p>
+    <div class="box">
+      <p>🐕 犬はゆびについていく。トナカイは犬がちかづくと<b>はんたいがわへにげる</b>(点線のわっかが「こわいはんい」)。</p>
+      <p>🦌 トナカイはなかまとあつまりたがる。<b>うしろからそっとおす</b>とむれのまま進むけど、ちかづきすぎるとバラバラ!</p>
+      <p>⬆️ さくの入口からぜんいん入れたらクリア。じかんぎれでゲームオーバー。</p>
+    </div>
+    <div class="box">
+      <p>🐶 <b>ワン!</b>…まわりのトナカイをいっきにおいはらう(すこしまつとまたつかえる)。💤ねぼすけトナカイは、ワン!でしかおきない。</p>
+      <p>🔴 <b>赤はなのルドルフ</b>…とてもこわがりで、とおくからにげる。でも、ほかのトナカイは<b>ルドルフについていく</b>!</p>
+      <p>🧊 こおりの上はつるつる。犬もトナカイもとまりにくい。</p>
+    </div>
+    <div class="box">
+      <p>⭐ 1とう+100てん(ルドルフ+200)/ のこりじかん×10てん。全6ステージ!</p>
+      <p>📱 がめんをおしたままドラッグ / 「ワン!」ボタン</p>
+      <p>⌨️ <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> いどう <kbd>Space</kbd> ワン!</p>
+    </div>
+    <button type="button" class="btn" id="startBtn">スタート</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="clear">
+  <div class="in">
+    <h2 id="clrTitle">ステージクリア!</h2>
+    <p id="clrInfo"></p>
+    <button type="button" class="btn" id="nextBtn">つぎのステージへ</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="result">
+  <div class="in">
+    <h2 id="resTitle">じかんぎれ…</h2>
+    <div class="big" id="resScore">0てん</div>
+    <p id="resInfo"></p>
+    <p id="resBest"></p>
+    <button type="button" class="btn" id="retryBtn">もういちど</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
