@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>とかすな!かまくらディフェンス — DAILY GAMES</title>
+<style>
+  :root { --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; --blue:#2a6fb8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,#1b2f55,#0b1630); color:var(--snow); min-height:100vh;
+    -webkit-user-select:none; user-select:none; }
+  .wrap { max-width:420px; margin:0 auto; padding:8px 12px 24px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px; }
+  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
+    min-height:44px; display:inline-flex; align-items:center; }
+  h1 { color:var(--gold); font-size:1rem; }
+  .hud { display:flex; justify-content:space-between; gap:4px; font-size:.8rem; font-weight:700; margin-bottom:6px; flex-wrap:wrap; }
+  .hud span { background:rgba(255,255,255,.1); border-radius:8px; padding:4px 7px; white-space:nowrap; }
+  .hud .snowc { background:rgba(255,255,255,.25); color:#fff; }
+  .stage { position:relative; display:flex; justify-content:center; }
+  canvas { display:block; width:100%; max-width:min(100%, calc((100vh - 230px) * 0.6667)); height:auto;
+    border:3px solid #7fb2e5; border-radius:12px; background:#dfefff; touch-action:none; cursor:pointer; }
+  .tools { display:flex; gap:6px; margin-top:8px; justify-content:center; }
+  .tool { flex:1; min-height:48px; font-family:inherit; font-weight:700; font-size:.82rem; border-radius:10px;
+    border:2px solid #7fb2e5; background:rgba(255,255,255,.1); color:var(--snow); cursor:pointer; line-height:1.2; padding:2px 4px; }
+  .tool.on { background:var(--gold); color:var(--ink); border-color:#fff; }
+  .tool:disabled { opacity:.45; }
+  .tool small { display:block; font-size:.68rem; font-weight:700; white-space:nowrap; }
+  .tool .ic { display:block; font-size:1.2rem; line-height:1.2; }
+  #waveBtn { background:#3c9a5f; border-color:#9fe0b4; }
+  .keys { font-size:.72rem; color:#a9c6e8; text-align:center; margin-top:8px; line-height:1.6; }
+  .overlay { position:fixed; inset:0; background:rgba(8,18,40,.95); display:flex; justify-content:center; overflow-y:auto; z-index:10; }
+  .overlay .in { max-width:440px; width:100%; padding:20px 16px 30px; text-align:center; margin:auto 0; }
+  .overlay h2 { color:var(--gold); font-size:1.3rem; margin-bottom:8px; line-height:1.4; }
+  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
+  .overlay .box { background:rgba(255,255,255,.08); border-radius:10px; padding:9px 12px; text-align:left; margin:6px 0; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
+    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  .hidden { display:none !important; }
+  .big { font-size:2.2rem; color:var(--gold); font-weight:900; margin:6px 0; }
+  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>⛄ かまくらディフェンス</h1>
+    <a href="../../index.html">← トップへ</a>
+  </header>
+
+  <div class="hud">
+    <span id="hudWave">ウェーブ 0/8</span>
+    <span id="hudHp">🏠 10</span>
+    <span id="hudSnow" class="snowc">❄️ 12</span>
+    <span id="hudScore">0てん</span>
+  </div>
+
+  <div class="stage">
+    <canvas id="game" width="720" height="1080"></canvas>
+  </div>
+  <div class="tools">
+    <button type="button" class="tool on" id="tool0"><span class="ic">🥄</span><small>すくう</small></button>
+    <button type="button" class="tool" id="tool1"><span class="ic">⛄</span><small>だるま ❄️5</small></button>
+    <button type="button" class="tool" id="tool2"><span class="ic">🌨️</span><small>ゆきぐも ❄️7</small></button>
+    <button type="button" class="tool" id="waveBtn"><span class="ic" id="waveIc">▶</span><small id="waveSub">スタート</small></button>
+  </div>
+  <p class="keys">📱 マスをタップ:ゆきをすくう/たてる/つよくする<br>
+  ⌨️ <kbd>←↑↓→</kbd> カーソル <kbd>Space</kbd> けってい <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> どうぐ <kbd>N</kbd> ウェーブ</p>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="in">
+    <h2>⛄ とかすな!<br>かまくらディフェンス</h2>
+    <p>🔥 ひのたまたちが、みんなの<b>かまくら</b>をとかしにやってくる!<br>ゆきだるまをたてて、8ウェーブまもりきろう。</p>
+    <div class="box">
+      <p>❄️ <b>ゆき</b>はおかねのかわり。マスをタップして<b>すくう</b>とたまるよ。</p>
+      <p>🛤️ くぼんだ<b>みち</b>にはゆきが<b>3だん</b>までつもる(はたけは1だん)。<br>
+      でも<b>みちのゆきは、ひのたまの足をおそくする</b>わな!すくいすぎると、てきがはやくなる…</p>
+      <p>🔥 ひのたまはとおったマスのゆきを<b>とかしていく</b>。とかされるまえにすくうか、のこしてわなにするか?</p>
+    </div>
+    <div class="box">
+      <p>⛄ <b>ゆきだるま</b>(❄️5):ちかくのてきにゆきだまをなげる</p>
+      <p>🌨️ <b>ゆきぐも</b>(❄️7):まわりのみちにゆきをふらせる</p>
+      <p>⬆️ たてたものを<b>もういちどタップ</b>すると、ゆきでつよくなる(Lv3まで)</p>
+      <p>🌶️ はやい ♨️ かたい ☀️ さいごのボス!</p>
+    </div>
+    <div class="box">
+      <p>📱 マスをタップ/下のボタンでどうぐをえらぶ</p>
+      <p>⌨️ <kbd>←↑↓→</kbd> カーソル、<kbd>Space</kbd>/<kbd>Enter</kbd> けってい、<kbd>1</kbd>〜<kbd>3</kbd> どうぐ、<kbd>N</kbd> つぎのウェーブ</p>
+    </div>
+    <button type="button" class="btn" id="startBtn">スタート</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="result">
+  <div class="in">
+    <h2 id="resTitle">とけちゃった…</h2>
+    <div class="big" id="resScore">0てん</div>
+    <p id="resRank"></p>
+    <p id="resInfo"></p>
+    <p id="resBest"></p>
+    <button type="button" class="btn" id="retryBtn">もういちど</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
