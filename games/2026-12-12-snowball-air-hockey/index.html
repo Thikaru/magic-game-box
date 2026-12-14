@@ -3,92 +3,119 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>そだててシュート!ゆきだまエアホッケー — DAILY GAMES</title>
+<title>ふえるふえる!ゆきだまホッケー — DAILY GAMES</title>
 <style>
-  :root { --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; --blue:#2a6fb8; }
+  /* テーマカラー: ナイトネイビー / こおり / コーラル / ゴールド / ミント */
+  :root { --navy:#18264a; --navy2:#0e1733; --ice:#e6f3ff; --coral:#ff5a6e; --gold:#ffc845; --mint:#4fd6c4; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html, body { overflow-x:hidden; }
   body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
-    background:linear-gradient(180deg,#14305a,#0a1630); color:var(--snow); min-height:100vh;
-    -webkit-user-select:none; user-select:none; }
-  .wrap { max-width:420px; margin:0 auto; padding:8px 12px 24px; }
-  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px; }
-  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
-    min-height:44px; display:inline-flex; align-items:center; }
-  h1 { color:var(--gold); font-size:1rem; }
-  .hud { display:flex; justify-content:space-between; gap:4px; font-size:.8rem; font-weight:700; margin-bottom:6px; flex-wrap:wrap; }
-  .hud span { background:rgba(255,255,255,.1); border-radius:8px; padding:4px 7px; white-space:nowrap; }
+    background:radial-gradient(120% 70% at 50% 0%, #2b3f78 0%, var(--navy) 45%, var(--navy2) 100%);
+    color:var(--ice); min-height:100vh; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .wrap { max-width:420px; margin:0 auto; padding:4px 12px 16px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  header a { color:var(--ice); text-decoration:none; font-size:.85rem; min-height:44px; display:inline-flex; align-items:center;
+    border-bottom:2px dotted var(--coral); }
+  h1 { font-size:1rem; color:var(--gold); letter-spacing:.02em; }
+  .hud { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:2px 0 6px; }
+  .score { font-size:1.6rem; font-weight:900; color:#fff; font-variant-numeric:tabular-nums; line-height:1; min-width:0;
+    text-shadow:0 2px 0 rgba(0,0,0,.35); transition:transform .08s; }
+  .score.pop { transform:scale(1.18); color:var(--gold); }
+  .mult { font-weight:900; font-size:.95rem; color:var(--navy); background:var(--gold); border-radius:999px; padding:4px 10px;
+    white-space:nowrap; box-shadow:0 3px 0 #b88a1d; }
+  .mult.pop { animation:pop .35s ease; }
+  @keyframes pop { 0%{transform:scale(1)} 40%{transform:scale(1.35) rotate(-6deg)} 100%{transform:scale(1)} }
+  .hearts { display:flex; gap:3px; }
+  .hearts svg { width:22px; height:22px; transition:transform .2s, opacity .2s; }
+  .hearts svg.lost { opacity:.25; transform:scale(.75); }
   .stage { position:relative; display:flex; justify-content:center; }
-  canvas { display:block; width:100%; max-width:min(100%, calc((100vh - 150px) * 0.6)); height:auto;
-    border:3px solid #7fb2e5; border-radius:14px; background:#dff0ff; touch-action:none; cursor:crosshair; }
-  .keys { font-size:.72rem; color:#a9c6e8; text-align:center; margin-top:8px; line-height:1.6; }
-  .overlay { position:fixed; inset:0; background:rgba(8,18,40,.95); display:flex; justify-content:center; overflow-y:auto; z-index:10; }
-  .overlay .in { max-width:440px; width:100%; padding:20px 16px 30px; text-align:center; margin:auto 0; }
-  .overlay h2 { color:var(--gold); font-size:1.3rem; margin-bottom:8px; line-height:1.4; }
-  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
-  .overlay .box { background:rgba(255,255,255,.08); border-radius:10px; padding:9px 12px; text-align:left; margin:6px 0; }
-  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
-    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
-  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  canvas { display:block; width:100%; max-width:min(100%, calc((100vh - 120px) * 0.6207)); height:auto;
+    border-radius:18px; touch-action:none; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .keys { font-size:.72rem; color:#a9bfe6; text-align:center; margin-top:6px; }
+  .overlay { position:fixed; inset:0; background:rgba(14,23,51,.78); display:flex; justify-content:center; align-items:center;
+    z-index:10; padding:16px; overflow-y:auto; }
+  .card { max-width:360px; width:100%; background:linear-gradient(180deg,#22356a,#18264a); border:3px solid #3e5aa0;
+    border-radius:20px; padding:20px 18px 22px; text-align:center; box-shadow:0 12px 40px rgba(0,0,0,.5); }
+  .card h2 { color:var(--gold); font-size:1.35rem; line-height:1.35; margin-bottom:6px; }
+  .card svg.logo { width:150px; height:84px; display:block; margin:0 auto 4px; }
+  .rules { list-style:none; text-align:left; margin:10px 0 6px; }
+  .rules li { font-size:.95rem; line-height:1.45; padding:6px 0 6px 30px; position:relative; }
+  .rules li b { color:var(--gold); }
+  .rules li i { position:absolute; left:0; top:5px; font-style:normal; width:24px; height:24px; border-radius:50%;
+    background:var(--mint); color:var(--navy); font-weight:900; text-align:center; line-height:24px; font-size:.85rem; }
+  .ctrl { font-size:.78rem; color:#a9bfe6; margin-top:4px; line-height:1.6; }
+  .btn { margin-top:14px; font-family:inherit; font-weight:900; font-size:1.15rem; background:var(--coral); color:#fff;
+    border:0; border-radius:14px; padding:0 40px; min-height:54px; box-shadow:0 5px 0 #b83246; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b83246; }
+  .btn.sub { background:#2f4a8c; box-shadow:0 5px 0 #1a2c5c; font-size:.95rem; padding:0 20px; min-height:46px; margin-top:10px; }
+  .btns { display:flex; flex-direction:column; align-items:center; }
   .hidden { display:none !important; }
-  .big { font-size:2.2rem; color:var(--gold); font-weight:900; margin:6px 0; }
-  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
-  .pk { display:inline-block; border-radius:50%; background:#fff; color:var(--ink); font-weight:900; text-align:center; vertical-align:middle; }
+  .big { font-size:2.6rem; color:#fff; font-weight:900; margin:2px 0 4px; font-variant-numeric:tabular-nums; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:8px 0; }
+  .stats div { background:rgba(255,255,255,.07); border-radius:10px; padding:6px; font-size:.78rem; color:#a9bfe6; }
+  .stats b { display:block; color:#fff; font-size:1.1rem; }
+  .best { font-size:.85rem; color:var(--gold); min-height:1.2em; }
+  kbd { background:#fff; color:var(--navy); border-radius:4px; padding:0 4px; font-size:.75rem; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>⛄ ゆきだまエアホッケー</h1>
+    <h1>ふえるふえる!ゆきだまホッケー</h1>
     <a href="../../index.html">← トップへ</a>
   </header>
 
   <div class="hud">
-    <span id="hudRound">ラウンド 1/3</span>
-    <span id="hudVs">VS 🐧</span>
-    <span id="hudScore">0てん</span>
+    <div class="score" id="hudScore">0</div>
+    <div class="mult" id="hudMult">×1</div>
+    <div class="hearts" id="hudHearts"></div>
   </div>
 
   <div class="stage">
-    <canvas id="game" width="360" height="600"></canvas>
+    <canvas id="game" width="360" height="580"></canvas>
   </div>
-  <p class="keys">📱 がめんの下半分をなぞると🔴マレットがついてくる<br>⌨️ <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> でうごかす</p>
+  <p class="keys">ゆびでなぞる / マウス / <kbd>←↑↓→</kbd>・<kbd>WASD</kbd></p>
 </div>
 
 <div class="overlay" id="intro">
-  <div class="in">
-    <h2>⛄ そだてて シュート!<br>ゆきだまエアホッケー</h2>
-    <p>こおりのリンクで、どうぶつたちとエアホッケー!<br>
-    パックは<b>ゆきだま</b>。<b>ころがすほど大きくなる</b>よ。</p>
-    <div class="box">
-      <p>🔴 じぶんのマレット(下)でパックをはじいて、<b>上のゴール</b>にいれよう。</p>
-      <p>❄️ パックが<b>白いゆきの上</b>をとおると大きくなり、こおりの上ではすこしずつとけて小さくなる。</p>
-      <p>⭐ ゴールの点は<b>パックの大きさ</b>できまる!<br>
-      <span class="pk" style="width:18px;height:18px;line-height:18px;font-size:.7rem">1</span> 小=1点
-      <span class="pk" style="width:24px;height:24px;line-height:24px;font-size:.8rem">2</span> 中=2点
-      <span class="pk" style="width:30px;height:30px;line-height:30px;font-size:.9rem;background:#ffe27a">3</span> 大=3点</p>
-      <p>⚠️ でも大きいパックは<b>おそくて、止められやすい</b>。かべにあててゆきをとおす?まっすぐねらう?</p>
-    </div>
-    <div class="box">
-      <p>🏒 さきに<b>7点</b>とったほうがラウンドのかち。🐧→🦊→🐻‍❄️ の3ラウンドをかちぬこう!</p>
-      <p>🦊 ラウンド2はゆきのばしょがかわる。🐻‍❄️ ラウンド3は🎁バンパーがパックをはねかえす!</p>
-    </div>
-    <div class="box">
-      <p>📱 がめんの下半分をおしたままうごかす(マウスはうごかすだけ)</p>
-      <p>⌨️ <kbd>←↑↓→</kbd>/<kbd>WASD</kbd> でマレットをうごかす</p>
-    </div>
+  <div class="card">
+    <svg class="logo" viewBox="0 0 150 84" aria-hidden="true">
+      <ellipse cx="75" cy="76" rx="60" ry="6" fill="#0e1733" opacity=".5"/>
+      <circle cx="40" cy="52" r="20" fill="#ff5a6e" stroke="#fff" stroke-width="4"/>
+      <circle cx="40" cy="52" r="9" fill="#ff8a98"/>
+      <circle cx="37" cy="50" r="2" fill="#18264a"/><circle cx="44" cy="50" r="2" fill="#18264a"/>
+      <g fill="#fff" stroke="#9fc3ea" stroke-width="2">
+        <circle cx="82" cy="40" r="13"/><circle cx="108" cy="54" r="13"/><circle cx="124" cy="26" r="13"/>
+      </g>
+      <g fill="#18264a"><circle cx="79" cy="39" r="1.8"/><circle cx="85" cy="39" r="1.8"/>
+        <circle cx="105" cy="53" r="1.8"/><circle cx="111" cy="53" r="1.8"/><circle cx="121" cy="25" r="1.8"/><circle cx="127" cy="25" r="1.8"/></g>
+      <g fill="#ffb3c0"><circle cx="77" cy="44" r="2"/><circle cx="87" cy="44" r="2"/><circle cx="103" cy="58" r="2"/>
+        <circle cx="113" cy="58" r="2"/><circle cx="119" cy="30" r="2"/><circle cx="129" cy="30" r="2"/></g>
+      <path d="M62 46 l8 -3 M60 54 l9 0 M62 62 l8 3" stroke="#ffc845" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <h2>ふえるふえる!<br>ゆきだまホッケー</h2>
+    <ul class="rules">
+      <li><i>1</i>マレットで ゆきだまをはじいて <b>上のゴール</b>へ!</li>
+      <li><i>2</i>ゴールするたび <b>ゆきだまが1こふえる</b>。ふえるほど 点も ×ばい!</li>
+      <li><i>3</i>下のゴールに <b>3こ</b> 入れられたら おしまい。</li>
+    </ul>
+    <p class="ctrl">📱 ゆびでなぞる / 🖱 マウス<br>⌨ <kbd>←↑↓→</kbd>・<kbd>WASD</kbd></p>
     <button type="button" class="btn" id="startBtn">スタート</button>
   </div>
 </div>
 
 <div class="overlay hidden" id="result">
-  <div class="in">
-    <h2 id="resTitle">まけちゃった…</h2>
-    <div class="big" id="resScore">0てん</div>
-    <p id="resRank"></p>
-    <p id="resInfo"></p>
-    <p id="resBest"></p>
-    <button type="button" class="btn" id="retryBtn">もういちど</button>
+  <div class="card">
+    <h2 id="resTitle">おしまい!</h2>
+    <div class="big" id="resScore">0</div>
+    <p class="best" id="resBest"></p>
+    <div class="stats">
+      <div>ゴール<b id="stGoals">0</b></div>
+      <div>さいだいコンボ<b id="stCombo">0</b></div>
+      <div>ゆきだま さいだい<b id="stMax">1</b></div>
+      <div>あそんだ じかん<b id="stTime">0</b></div>
+    </div>
+    <div class="btns"><button type="button" class="btn" id="retryBtn">もういちど</button><button type="button" class="btn sub" id="shareBtn">けっかをコピー</button></div>
   </div>
 </div>
 
