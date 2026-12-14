@@ -1,30 +1,38 @@
-// そだててシュート!ゆきだまエアホッケー
+// ふえるふえる!ゆきだまホッケー
+// エアホッケー + 「ゴールするたびにゆきだま(パック)が1こふえる」
 (() => {
   'use strict';
-  const W = 360, H = 600, CX = W / 2, MID = H / 2;
-  const GOAL = 170;            // ゴールの口のはば
-  const MR = 24;               // マレット半径
-  const R_MIN = 12, R_MAX = 25;
-  const WIN_PTS = 7;
 
-  const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
+  // ---------- 定数 ----------
+  const W = 360, H = 580;
+  const L = 14, R = W - 14, T = 30, B = H - 30, MID = (T + B) / 2;
+  const GW = 144, GX0 = (W - GW) / 2, GX1 = GX0 + GW;
+  const PR = 14;            // ゆきだま半径
+  const MR = 25;            // マレット半径
+  const MAXP = 7;           // ゆきだまの上限
+  const MAX_SPEED = 17;     // px/frame
+  const SUB = 4;            // 物理サブステップ
+  const HEARTS = 3;
+  const COL = { navy: '#18264a', ice: '#e6f3ff', coral: '#ff5a6e', gold: '#ffc845', mint: '#4fd6c4' };
+
   const $ = id => document.getElementById(id);
+  const canvas = $('game');
+  const ctx = canvas.getContext('2d');
+  const DPR = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = W * DPR; canvas.height = H * DPR;
 
-  const ROUNDS = [
-    { name: 'ペンギン', icon: '🐧', color: '#3b4f8a', speed: 165, think: 0.35, err: 60, predict: 0, shot: 600, bank: 0.15, defY: 64,
-      snow: [{ t: 'r', x: 0, y: 150, w: 70, h: 115 }, { t: 'r', x: 290, y: 150, w: 70, h: 115 }, { t: 'r', x: 0, y: 335, w: 70, h: 115 }, { t: 'r', x: 290, y: 335, w: 70, h: 115 }], bumpers: [] },
-    { name: 'キツネ', icon: '🦊', color: '#c0602a', speed: 215, think: 0.26, err: 50, predict: 0.3, shot: 720, bank: 0.35, defY: 70,
-      snow: [{ t: 'c', x: 92, y: 212, r: 54 }, { t: 'c', x: 268, y: 388, r: 54 }, { t: 'c', x: 268, y: 212, r: 30 }, { t: 'c', x: 92, y: 388, r: 30 }], bumpers: [] },
-    { name: 'シロクマ', icon: '🐻‍❄️', color: '#5a6b7a', speed: 265, think: 0.22, err: 42, predict: 0.45, shot: 840, bank: 0.45, defY: 74,
-      snow: [{ t: 'r', x: 0, y: 165, w: 62, h: 100 }, { t: 'r', x: 298, y: 165, w: 62, h: 100 }, { t: 'r', x: 0, y: 335, w: 62, h: 100 }, { t: 'r', x: 298, y: 335, w: 62, h: 100 }], bumpers: [{ x: 112, y: MID, r: 16 }, { x: 248, y: MID, r: 16 }] }
-  ];
-
-  // ---------- サウンド ----------
-  let ac = null;
+  // ---------- サウンド(Web Audio で自前生成) ----------
+  let ac = null, master = null, noiseBuf = null;
   function initAudio() {
     try {
-      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (!ac) {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        master = ac.createGain(); master.gain.value = 0.7; master.connect(ac.destination);
+        const len = ac.sampleRate * 0.5;
+        noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      }
       if (ac.state === 'suspended') ac.resume();
     } catch (e) { ac = null; }
   }
@@ -34,489 +42,682 @@
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.03);
   }
-  function noise(dur, vol = 0.12, freq = 1200) {
+  function noise(dur, vol = 0.1, freq = 1500, type = 'lowpass', delay = 0) {
     if (!ac) return;
-    const len = Math.floor(ac.sampleRate * dur);
-    const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const t = ac.currentTime + delay;
     const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-    f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol;
-    s.buffer = buf; s.connect(f); f.connect(g); g.connect(ac.destination); s.start();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.02);
   }
-  let lastHitSnd = 0;
+  let lastHit = 0, lastWall = 0;
   const sfx = {
-    hit(sp) { const now = performance.now(); if (now - lastHitSnd < 60) return; lastHitSnd = now;
-      tone(300 + Math.min(sp, 900) * 0.6, 0.07, 'square', 0.08); noise(0.05, 0.08, 2500); },
-    wall() { const now = performance.now(); if (now - lastHitSnd < 60) return; lastHitSnd = now; tone(160, 0.08, 'triangle', 0.12); },
-    bump() { tone(520, 0.12, 'sine', 0.14, 0, 1.6); },
-    grow() { noise(0.12, 0.12, 700); tone(660, 0.1, 'sine', 0.08, 0.02, 1.5); },
-    goal(p) { [523, 659, 784, 1047].slice(0, 1 + p).forEach((f, i) => tone(f, 0.18, 'square', 0.07, i * 0.09)); },
-    lose() { tone(330, 0.35, 'sawtooth', 0.07, 0, 0.5); },
-    win() { [523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'triangle', 0.12, i * 0.12)); },
-    go() { tone(880, 0.15, 'square', 0.06); }
+    hit(sp) {
+      const now = performance.now(); if (now - lastHit < 45) return; lastHit = now;
+      tone(220 + sp * 28, 0.09, 'triangle', 0.22, 0, 0.6); noise(0.05, 0.12, 3000, 'highpass');
+    },
+    wall(sp) {
+      const now = performance.now(); if (now - lastWall < 50 || sp < 2) return; lastWall = now;
+      tone(130 + sp * 6, 0.07, 'sine', Math.min(0.16, 0.03 + sp * 0.01));
+    },
+    clack() { const now = performance.now(); if (now - lastWall < 40) return; lastWall = now; tone(900, 0.04, 'square', 0.04); },
+    goal(combo) {
+      const base = [523, 587, 659, 698, 784, 880, 988][Math.min(6, combo - 1)];
+      [1, 1.25, 1.5, 2].forEach((m, i) => tone(base * m, 0.16, 'square', 0.07, i * 0.06));
+      noise(0.35, 0.1, 5000, 'highpass', 0.02);
+    },
+    concede() { tone(300, 0.45, 'sawtooth', 0.1, 0, 0.4); noise(0.3, 0.15, 400); },
+    spawn() { tone(500, 0.12, 'sine', 0.12, 0, 2.2); tone(1200, 0.06, 'sine', 0.05, 0.08); },
+    land() { noise(0.08, 0.1, 900); tone(180, 0.08, 'sine', 0.1, 0, 0.7); },
+    warn() { [880, 660].forEach((f, i) => tone(f, 0.1, 'square', 0.05, i * 0.1)); },
+    over() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.28, 'triangle', 0.14, i * 0.16)); },
+    start() { [523, 659, 784].forEach((f, i) => tone(f, 0.12, 'triangle', 0.13, i * 0.07)); }
   };
 
   // ---------- 状態 ----------
-  let round = 0, cfg = ROUNDS[0];
-  let pScore = 0, cScore = 0, total = 0, big3 = 0;
-  let state = 'title', timer = 0, banner = '', bannerSub = '';
-  let puck, me, cpu, cpuTarget = { x: CX, y: 70 }, thinkT = 0, cpuAim = null;
-  let stillT = 0, lastLv = 1, defErr = 0, cpuStrike = 0;
-  const anchor = { x: 0, y: 0, t: 0 };
-  let floats = [], puffs = [];
-  let hitCooldownMe = 0, hitCooldownCpu = 0;
-  let roundLog = [];
+  let S = null;
+  let best = 0;
+  try { best = Number(localStorage.getItem('fueru-yukidama-hockey-best') || 0); } catch (e) { best = 0; }
 
-  const keys = {};
-  let ptr = { active: false, x: CX, y: H - 80 };
+  const flakes = [];
+  for (let i = 0; i < 34; i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 0.8 + Math.random() * 2, s: 0.2 + Math.random() * 0.5, w: Math.random() * 6 });
+  const scratches = [];
+  for (let i = 0; i < 22; i++) scratches.push({ x: L + Math.random() * (R - L), y: T + Math.random() * (B - T), a: Math.random() * Math.PI, l: 12 + Math.random() * 40 });
 
-  function lvOf(r) { return r < 16 ? 1 : r < 20.5 ? 2 : 3; }
-  function vmax(r) { return 1000 - (r - R_MIN) * 20; }
-
-  function resetPositions(serveToMe) {
-    puck = { x: CX, y: serveToMe ? MID + 90 : MID - 90, vx: 0, vy: 0, r: R_MIN };
-    me = { x: CX, y: H - 60, vx: 0, vy: 0 };
-    cpu = { x: CX, y: 60, vx: 0, vy: 0 };
-    ptr.x = CX; ptr.y = H - 60;
-    cpuTarget = { x: CX, y: cfg.defY }; cpuAim = null; thinkT = 0.6; stillT = 0; lastLv = 1;
+  let puckId = 0;
+  function makePuck(x, y, vx, vy, drop) {
+    return { id: puckId++, x, y, vx, vy, sq: 0, sqA: 0, drop: drop ? 1 : 0, still: 0, trail: [], blink: Math.random() * 4 };
   }
 
-  function startRound(i) {
-    round = i; cfg = ROUNDS[i]; pScore = 0; cScore = 0;
-    resetPositions(true);
-    state = 'ready'; timer = 1.6;
-    banner = `ラウンド ${i + 1}`; bannerSub = `VS ${cfg.icon} ${cfg.name}`;
-    floats = []; puffs = [];
-    updateHud();
-  }
-
-  function startGame() {
-    initAudio();
-    total = 0; big3 = 0; roundLog = [];
-    $('intro').classList.add('hidden');
-    $('result').classList.add('hidden');
-    startRound(0);
-  }
-
-  function updateHud() {
-    $('hudRound').textContent = `ラウンド ${round + 1}/3`;
-    $('hudVs').textContent = `VS ${cfg.icon} ${pScore} - ${cScore}`;
-    $('hudScore').textContent = `${total}てん`;
+  function newState() {
+    return {
+      running: false, over: false, t: 0,
+      pucks: [makePuck(W / 2 + (Math.random() * 40 - 20), MID + 70, 0, 0, false)],
+      pending: [],               // {delay, x} 落ちてくる予定のゆきだま
+      player: { x: W / 2, y: B - 70, px: W / 2, py: B - 70, vx: 0, vy: 0, tx: W / 2, ty: B - 70, sq: 0, sqA: 0, mood: 0 },
+      cpu: { x: W / 2, y: T + 60, px: W / 2, py: T + 60, vx: 0, vy: 0, tx: W / 2, ty: T + 60, sq: 0, sqA: 0, mood: 0, think: 0, err: 0 },
+      hearts: HEARTS, score: 0, shown: 0, goals: 0, combo: 0, maxCombo: 0, lastGoalT: -99, maxPucks: 1,
+      nextSnowT: 35, particles: [], floaters: [], shake: 0, flash: 0, flashCol: COL.gold, slow: 0,
+      goalGlowTop: 0, goalGlowBot: 0, banner: null
+    };
   }
 
   // ---------- 入力 ----------
-  function toWorld(e) {
-    const rc = canvas.getBoundingClientRect();
-    return { x: (e.clientX - rc.left) / rc.width * W, y: (e.clientY - rc.top) / rc.height * H };
+  const keys = {};
+  let pointerActive = false;
+  function canvasPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+  }
+  function setTarget(p, isTouch) {
+    if (!S) return;
+    S.player.tx = p.x; S.player.ty = p.y - (isTouch ? 26 : 0);
   }
   canvas.addEventListener('pointerdown', e => {
-    e.preventDefault(); initAudio();
-    const p = toWorld(e); ptr.active = true; ptr.x = p.x; ptr.y = p.y - (e.pointerType === 'touch' ? 18 : 0);
-    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    pointerActive = true; canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+    setTarget(canvasPos(e), e.pointerType === 'touch'); e.preventDefault();
   });
   canvas.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' && !ptr.active) return;
-    const p = toWorld(e); ptr.x = p.x; ptr.y = p.y - (e.pointerType === 'touch' ? 18 : 0);
+    if (e.pointerType === 'mouse' || pointerActive) setTarget(canvasPos(e), e.pointerType === 'touch');
+    e.preventDefault();
   });
-  const endPtr = () => { ptr.active = false; };
+  const endPtr = () => { pointerActive = false; };
   canvas.addEventListener('pointerup', endPtr);
   canvas.addEventListener('pointercancel', endPtr);
   window.addEventListener('keydown', e => {
-    const k = e.key.toLowerCase();
-    if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].includes(k)) {
-      keys[k] = true; if (state !== 'title') e.preventDefault();
+    const k = e.key;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
+    keys[k.toLowerCase()] = true;
+    if ((k === 'Enter' || k === ' ') && !S.running && !(e.target && e.target.tagName === 'BUTTON')) {
+      if (!$('intro').classList.contains('hidden')) start();
+      else if (!$('result').classList.contains('hidden')) start();
     }
   });
   window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
-  $('startBtn').addEventListener('click', startGame);
-  $('retryBtn').addEventListener('click', startGame);
+  // ---------- HUD ----------
+  const heartSVG = '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 4.3 2.4h2c.7-1.2 2.1-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="#ff5a6e" stroke="#fff" stroke-width="2"/></svg>';
+  function renderHearts() {
+    let h = '';
+    for (let i = 0; i < HEARTS; i++) h += heartSVG.replace('<svg', i < S.hearts ? '<svg' : '<svg class="lost"');
+    $('hudHearts').innerHTML = h;
+  }
+  let lastMult = 1;
+  function updateHUD() {
+    const diff = S.score - S.shown;
+    if (diff > 0) {
+      S.shown += Math.max(1, Math.ceil(diff * 0.12));
+      if (S.shown > S.score) S.shown = S.score;
+      $('hudScore').classList.add('pop');
+    } else $('hudScore').classList.remove('pop');
+    $('hudScore').textContent = S.shown.toLocaleString();
+    const m = livePucks();
+    if (m !== lastMult) {
+      lastMult = m; const el = $('hudMult');
+      el.textContent = '×' + m; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    }
+  }
+  function livePucks() { return S.pucks.length + S.pending.length; }
+
+  // ---------- 演出 ----------
+  function burst(x, y, n, colors, speed, life, size) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.9);
+      S.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: life * (0.6 + Math.random() * 0.6), max: life,
+        c: colors[(Math.random() * colors.length) | 0], r: size * (0.5 + Math.random()), spin: Math.random() * 6, kind: Math.random() < 0.35 ? 'star' : 'dot' });
+    }
+  }
+  function floater(x, y, text, color, size, life) {
+    S.floaters.push({ x, y, text, color, size, life: life || 1.1, max: life || 1.1 });
+  }
+
+  // ---------- 生成 ----------
+  function capNow() { return Math.min(MAXP, 3 + Math.floor(S.t / 30)); } // 30びょうごとに上限+1
+  function queueSpawn(delay, force) {
+    if (livePucks() >= (force ? MAXP : capNow())) return false;
+    S.pending.push({ delay, x: 70 + Math.random() * (W - 140) });
+    return true;
+  }
+  function spawnPending(dt) {
+    for (let i = S.pending.length - 1; i >= 0; i--) {
+      const p = S.pending[i];
+      p.delay -= dt;
+      if (p.delay <= 0) {
+        S.pending.splice(i, 1);
+        let x = p.x, y = MID;
+        for (let k = 0; k < 10; k++) {
+          if (!S.pucks.some(q => Math.hypot(q.x - x, q.y - y) < PR * 2.5)) break;
+          x = 60 + Math.random() * (W - 120); y = MID + (Math.random() * 60 - 30);
+        }
+        const pk = makePuck(x, y, (Math.random() - 0.5) * 3, (Math.random() < 0.5 ? -1 : 1) * (1 + Math.random() * 1.5), true);
+        S.pucks.push(pk);
+        sfx.spawn();
+      }
+    }
+  }
+
+  // ---------- CPU(シロクマ) ----------
+  function cpuSpeed() { return 2.2 + Math.min(S.t, 150) / 150 * 4.0 + Math.min(S.goals, 12) * 0.08; }
+  function cpuAI() {
+    const c = S.cpu;
+    c.think -= 1;
+    if (c.think > 0) return;
+    c.think = Math.max(3, 13 - S.t / 12) | 0;
+    c.err = (Math.random() - 0.5) * Math.max(10, 64 - S.t * 0.4);
+    // いちばん あぶないゆきだま を さがす
+    let target = null, bestScore = 1e9;
+    for (const p of S.pucks) {
+      if (p.drop > 0) continue;
+      let sc;
+      if (p.vy < -0.3) sc = (p.y - T) / (-p.vy);          // 上にむかってくる:到達までのフレーム
+      else if (p.y < MID) sc = 40 + (p.y - T) * 0.3;     // じぶんの陣地にいる
+      else sc = 200 + (p.y - MID);
+      if (sc < bestScore) { bestScore = sc; target = p; }
+    }
+    const homeY = T + 46;
+    if (!target) { c.tx = W / 2; c.ty = homeY; return; }
+    const sp = Math.hypot(target.vx, target.vy);
+    c.aggro = Math.random() < 0.25 + S.t / 80;   // さいしょは まもりがち、だんだん せめてくる
+    if ((c.aggro || sp < 1) && target.y < MID - 10 && (sp < 5 || target.vy > 0.5) && target.y > T + 20) {
+      // こうげき:ゆきだまの上がわから 下へうちおろす
+      c.tx = target.x + c.err * 0.4; c.ty = target.y - (PR + MR) * 0.6;
+      if (Math.abs(c.x - target.x) < 30 && c.y < target.y) c.ty = target.y + 10;
+    } else if (target.vy < -0.3) {
+      // まもり:ゴール前で とうちゃく地点を よそく
+      const tFrames = Math.max(0, (target.y - homeY) / -target.vy);
+      let px = target.x + target.vx * tFrames;
+      const span = (R - PR) - (L + PR);
+      let rel = ((px - (L + PR)) % (2 * span) + 2 * span) % (2 * span);
+      px = (L + PR) + (rel > span ? 2 * span - rel : rel);
+      c.tx = Math.max(GX0 - 10, Math.min(GX1 + 10, px + c.err));
+      c.ty = homeY;
+    } else {
+      c.tx = W / 2 + (target.x - W / 2) * 0.4 + c.err; c.ty = homeY;
+    }
+  }
 
   // ---------- 物理 ----------
-  function inSnow(x, y) {
-    for (const s of cfg.snow) {
-      if (s.t === 'r') { if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return true; }
-      else if ((x - s.x) ** 2 + (y - s.y) ** 2 <= s.r * s.r) return true;
-    }
-    return false;
+  function moveMallet(m, maxStep, minY, maxY) {
+    let dx = m.tx - m.x, dy = m.ty - m.y;
+    const d = Math.hypot(dx, dy);
+    if (d > maxStep) { dx = dx / d * maxStep; dy = dy / d * maxStep; }
+    m.x += dx; m.y += dy;
+    m.x = Math.max(L + MR, Math.min(R - MR, m.x));
+    m.y = Math.max(minY, Math.min(maxY, m.y));
   }
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-
-  function moveMallet(m, tx, ty, maxSp, h, yMin, yMax) {
-    tx = clamp(tx, MR, W - MR); ty = clamp(ty, yMin, yMax);
-    const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy), step = maxSp * h;
-    let nx, ny;
-    if (d <= step) { nx = tx; ny = ty; } else { nx = m.x + dx / d * step; ny = m.y + dy / d * step; }
-    // バンパーをよける
-    for (const b of cfg.bumpers) {
-      const ex = nx - b.x, ey = ny - b.y, ed = Math.hypot(ex, ey), md = b.r + MR;
-      if (ed < md && ed > 0.01) { nx = b.x + ex / ed * md; ny = b.y + ey / ed * md; }
-    }
-    nx = clamp(nx, MR, W - MR); ny = clamp(ny, yMin, yMax);
-    m.vx = (nx - m.x) / h; m.vy = (ny - m.y) / h; m.x = nx; m.y = ny;
-  }
-
-  function collideMallet(m, isMe) {
-    const dx = puck.x - m.x, dy = puck.y - m.y;
-    const d = Math.hypot(dx, dy), minD = puck.r + MR;
-    if (d >= minD || d < 0.001) return;
+  function collideMallet(m, p, who) {
+    const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy), min = PR + MR;
+    if (d >= min || d === 0) return;
     const nx = dx / d, ny = dy / d;
-    puck.x = m.x + nx * minD; puck.y = m.y + ny * minD;
-    const rel = (puck.vx - m.vx) * nx + (puck.vy - m.vy) * ny;
+    p.x = m.x + nx * min; p.y = m.y + ny * min;
+    const rvx = p.vx - m.vx, rvy = p.vy - m.vy;
+    const rel = rvx * nx + rvy * ny;
     if (rel < 0) {
-      const mf = 1 - (puck.r - R_MIN) * 0.022;       // 大きいほど重い
-      const imp = -(1 + 0.85) * rel * mf;
-      puck.vx += imp * nx; puck.vy += imp * ny;
-      const cd = isMe ? hitCooldownMe : hitCooldownCpu;
-      if (cd <= 0) { sfx.hit(Math.abs(rel)); if (isMe) hitCooldownMe = 0.08; else hitCooldownCpu = 0.08; }
+      p.vx -= 1.9 * rel * nx; p.vy -= 1.9 * rel * ny;
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sp > MAX_SPEED) { p.vx *= MAX_SPEED / sp; p.vy *= MAX_SPEED / sp; }
+      const hit = Math.min(MAX_SPEED, -rel);
+      p.sq = Math.min(0.45, 0.12 + hit * 0.03); p.sqA = Math.atan2(ny, nx);
+      m.sq = Math.min(0.3, 0.08 + hit * 0.02); m.sqA = Math.atan2(ny, nx);
+      if (hit > 2) {
+        sfx.hit(hit);
+        burst(p.x - nx * PR, p.y - ny * PR, 3 + (hit / 2 | 0), ['#ffffff', '#cfe6ff', who === 'p' ? COL.coral : COL.mint], 1.5 + hit * 0.25, 0.45, 2.2);
+        if (hit > 11) S.shake = Math.max(S.shake, 3);
+      }
+    }
+  }
+  function collidePost(p, px, py) {
+    const dx = p.x - px, dy = p.y - py, d = Math.hypot(dx, dy);
+    if (d >= PR || d === 0) return;
+    const nx = dx / d, ny = dy / d;
+    p.x = px + nx * PR; p.y = py + ny * PR;
+    const rel = p.vx * nx + p.vy * ny;
+    if (rel < 0) {
+      p.vx -= 1.85 * rel * nx; p.vy -= 1.85 * rel * ny; sfx.clack();
+      if (-rel > 3 && S.t - (S.lastPost || -9) > 1) { // ニアミス演出
+        S.lastPost = S.t;
+        floater(px, py + (py === T ? 34 : -34), py === T ? 'おしい!' : 'セーフ!', py === T ? COL.gold : COL.mint, 20, 0.8);
+        burst(px, py, 8, ['#ffffff', py === T ? COL.gold : COL.mint], 3, 0.5, 2.4);
+        S.shake = Math.max(S.shake, 4);
+      }
     }
   }
 
-  function goalScored(byMe) {
-    const pts = lvOf(puck.r);
-    if (byMe) {
-      pScore += pts; total += pts * 100; if (pts === 3) { big3++; total += 100; }
-      floats.push({ x: CX, y: 60, t: 1.2, text: `+${pts}てん!`, color: pts === 3 ? '#ffb400' : '#e8414f' });
-      sfx.goal(pts);
-    } else {
-      cScore += pts;
-      floats.push({ x: CX, y: H - 60, t: 1.2, text: `-${pts}…`, color: '#3b4f8a' });
-      sfx.lose();
-    }
-    for (let i = 0; i < 18; i++) puffs.push({ x: puck.x, y: byMe ? 6 : H - 6, vx: (Math.random() - 0.5) * 260, vy: (byMe ? 1 : -1) * Math.random() * 200, t: 0.7 });
-    updateHud();
-    if (pScore >= WIN_PTS || cScore >= WIN_PTS) {
-      const won = pScore >= WIN_PTS;
-      roundLog.push(`${cfg.icon} ${pScore}-${cScore} ${won ? 'かち' : 'まけ'}`);
-      if (won) { total += 500 + Math.max(0, WIN_PTS - cScore) * 50; sfx.win(); }
-      state = 'roundEnd'; timer = 2.0;
-      banner = won ? 'ラウンドかち!' : 'ラウンドまけ…';
-      bannerSub = `${pScore} - ${cScore}`;
-      updateHud();
-      // ボールをとめる
-      puck.vx = puck.vy = 0; puck.hidden = true;
-      return;
-    }
-    state = 'goal'; timer = 1.1; puck.hidden = true;
-    puck.serveToMe = !byMe;
-  }
+  function step(dt) {
+    S.t += dt;
+    const P = S.player, C = S.cpu;
+    // キーボード
+    const kx = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0);
+    const ky = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0);
+    if (kx || ky) { P.tx = P.x + kx * 40; P.ty = P.y + ky * 40; }
 
-  function stepPhysics(dt) {
-    // プレイヤーの目標
-    let tx = ptr.x, ty = ptr.y;
-    let kx = 0, ky = 0;
-    if (keys.arrowleft || keys.a) kx -= 1; if (keys.arrowright || keys.d) kx += 1;
-    if (keys.arrowup || keys.w) ky -= 1; if (keys.arrowdown || keys.s) ky += 1;
-    if (kx || ky) {
-      const kl = Math.hypot(kx, ky);
-      ptr.x = clamp(me.x + kx / kl * 40, MR, W - MR); ptr.y = clamp(me.y + ky / kl * 40, MID, H - MR);
-      tx = ptr.x; ty = ptr.y;
-    }
-    cpuThink(dt);
-
-    const sp = Math.hypot(puck.vx, puck.vy);
-    const n = clamp(Math.ceil((sp + 1500) * dt / 5), 1, 14);
-    const h = dt / n;
-    for (let i = 0; i < n; i++) {
-      moveMallet(me, tx, ty, kx || ky ? 520 : 1500, h, MID, H - MR);
-      moveMallet(cpu, cpuTarget.x, cpuTarget.y, cpuStrike > 0 ? cfg.shot : cfg.speed, h, MR, MID);
-      // パック移動
-      const ox = puck.x, oy = puck.y;
-      puck.x += puck.vx * h; puck.y += puck.vy * h;
-      const dist = Math.hypot(puck.x - ox, puck.y - oy);
-      const snow = inSnow(puck.x, puck.y);
-      if (snow) {
-        puck.r = Math.min(R_MAX, puck.r + dist * 0.04);
-        if (dist > 0.5 && Math.random() < 0.3) puffs.push({ x: puck.x, y: puck.y, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60, t: 0.4 });
-      } else {
-        puck.r = Math.max(R_MIN, puck.r - 0.9 * h);
+    cpuAI();
+    P.px = P.x; P.py = P.y; C.px = C.x; C.py = C.y;
+    const pMax = 26 / SUB, cMax = cpuSpeed() / SUB;
+    for (let s = 0; s < SUB; s++) {
+      const ox = P.x, oy = P.y, cx0 = C.x, cy0 = C.y;
+      moveMallet(P, (kx || ky) ? 9 / SUB : pMax, MID + 6, B - MR + 6);
+      moveMallet(C, cMax, T + MR - 6, MID - 6);
+      P.vx = (P.x - ox) * SUB; P.vy = (P.y - oy) * SUB;
+      C.vx = (C.x - cx0) * SUB; C.vy = (C.y - cy0) * SUB;
+      for (const p of S.pucks) {
+        if (p.drop > 0) continue;
+        p.x += p.vx / SUB; p.y += p.vy / SUB;
+        collideMallet(P, p, 'p');
+        collideMallet(C, p, 'c');
+        // かべ
+        if (p.x < L + PR) { p.x = L + PR; if (p.vx < 0) { sfx.wall(-p.vx); p.vx = -p.vx * 0.9; p.sq = 0.15; p.sqA = 0; } }
+        if (p.x > R - PR) { p.x = R - PR; if (p.vx > 0) { sfx.wall(p.vx); p.vx = -p.vx * 0.9; p.sq = 0.15; p.sqA = 0; } }
+        const inMouth = p.x > GX0 && p.x < GX1;
+        if (!inMouth) {
+          if (p.y < T + PR) { p.y = T + PR; if (p.vy < 0) { sfx.wall(-p.vy); p.vy = -p.vy * 0.9; p.sq = 0.15; p.sqA = Math.PI / 2; } }
+          if (p.y > B - PR) { p.y = B - PR; if (p.vy > 0) { sfx.wall(p.vy); p.vy = -p.vy * 0.9; p.sq = 0.15; p.sqA = Math.PI / 2; } }
+        }
+        collidePost(p, GX0, T); collidePost(p, GX1, T); collidePost(p, GX0, B); collidePost(p, GX1, B);
       }
-      const fr = Math.exp(-(snow ? 1.5 : 0.22) * h);
-      puck.vx *= fr; puck.vy *= fr;
-      // 横かべ
-      if (puck.x - puck.r < 0) { puck.x = puck.r; puck.vx = Math.abs(puck.vx) * 0.88; sfx.wall(); }
-      if (puck.x + puck.r > W) { puck.x = W - puck.r; puck.vx = -Math.abs(puck.vx) * 0.88; sfx.wall(); }
-      const inMouth = Math.abs(puck.x - CX) < GOAL / 2;
-      if (!inMouth) {
-        if (puck.y - puck.r < 0) { puck.y = puck.r; puck.vy = Math.abs(puck.vy) * 0.88; sfx.wall(); }
-        if (puck.y + puck.r > H) { puck.y = H - puck.r; puck.vy = -Math.abs(puck.vy) * 0.88; sfx.wall(); }
-      }
-      // ゴールポスト
-      for (const px of [CX - GOAL / 2, CX + GOAL / 2]) for (const py of [0, H]) {
-        const dx = puck.x - px, dy = puck.y - py, d = Math.hypot(dx, dy);
-        if (d < puck.r && d > 0.001) {
-          const nx = dx / d, ny = dy / d;
-          puck.x = px + nx * puck.r; puck.y = py + ny * puck.r;
-          const rel = puck.vx * nx + puck.vy * ny;
-          if (rel < 0) { puck.vx -= 1.8 * rel * nx; puck.vy -= 1.8 * rel * ny; sfx.wall(); }
+      // ゆきだま同士
+      for (let i = 0; i < S.pucks.length; i++) {
+        const a = S.pucks[i]; if (a.drop > 0) continue;
+        for (let j = i + 1; j < S.pucks.length; j++) {
+          const b = S.pucks[j]; if (b.drop > 0) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+          if (d >= PR * 2 || d === 0) continue;
+          const nx = dx / d, ny = dy / d, ov = (PR * 2 - d) / 2;
+          a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+          const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+          if (rel < 0) {
+            const imp = -rel * 0.95;
+            a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
+            a.sq = b.sq = Math.min(0.3, 0.05 + imp * 0.03); a.sqA = b.sqA = Math.atan2(ny, nx);
+            if (imp > 2) { sfx.clack(); burst((a.x + b.x) / 2, (a.y + b.y) / 2, 3, ['#ffffff', '#cfe6ff'], 1.5, 0.35, 1.8); }
+          }
         }
       }
-      // バンパー
-      for (const b of cfg.bumpers) {
-        const dx = puck.x - b.x, dy = puck.y - b.y, d = Math.hypot(dx, dy), md = puck.r + b.r;
-        if (d < md && d > 0.001) {
-          const nx = dx / d, ny = dy / d;
-          puck.x = b.x + nx * md; puck.y = b.y + ny * md;
-          const rel = puck.vx * nx + puck.vy * ny;
-          if (rel < 0) { puck.vx -= 2.1 * rel * nx; puck.vy -= 2.1 * rel * ny; b.flash = 0.2; sfx.bump(); }
-          // 止まっていても少しおしだす
-          puck.vx += nx * 40; puck.vy += ny * 40;
+    }
+
+    // ゴール判定・まさつ
+    for (let i = S.pucks.length - 1; i >= 0; i--) {
+      const p = S.pucks[i];
+      if (p.drop > 0) {
+        p.drop -= dt / 0.55;
+        if (p.drop <= 0) { p.drop = 0; p.sq = 0.4; p.sqA = Math.PI / 2; sfx.land(); burst(p.x, p.y + PR * 0.6, 8, ['#ffffff', '#cfe6ff'], 2, 0.4, 2); }
+        continue;
+      }
+      p.vx *= 0.996; p.vy *= 0.996;
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sp < 0.5) {
+        p.still += dt;
+        if (p.still > 3.5 && p.y < MID) { // 上で止まったら そっと下へ
+          p.vy += 1.2; p.vx += (W / 2 - p.x) * 0.01; p.still = 0;
         }
-      }
-      collideMallet(me, true);
-      collideMallet(cpu, false);
-      // スピード上限(大きいほどおそい)
-      const s2 = Math.hypot(puck.vx, puck.vy), vm = vmax(puck.r);
-      if (s2 > vm) { puck.vx *= vm / s2; puck.vy *= vm / s2; }
-      // ゴール判定
-      if (puck.y < -3 && inMouth) { goalScored(true); return; }
-      if (puck.y > H + 3 && inMouth) { goalScored(false); return; }
-      // 万一ゴールの外にはみ出したら戻す
-      if (puck.y < -puck.r * 2 || puck.y > H + puck.r * 2) { puck.x = CX; puck.y = MID; puck.vx = puck.vy = 0; }
+      } else p.still = 0;
+      p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 6) p.trail.shift();
+      if (p.y < T - PR * 0.3) { S.pucks.splice(i, 1); onGoal(p, true); }
+      else if (p.y > B + PR * 0.3) { S.pucks.splice(i, 1); onGoal(p, false); }
     }
-    // レベル変化の音
-    const lv = lvOf(puck.r);
-    if (lv > lastLv) { sfx.grow(); floats.push({ x: puck.x, y: puck.y - 30, t: 0.8, text: `${lv}てんパック!`, color: lv === 3 ? '#ffb400' : '#2a6fb8' }); }
-    lastLv = lv;
-    // 同じところでこぜりあいが続いたらおしだす
-    if (Math.hypot(puck.x - anchor.x, puck.y - anchor.y) > 70) { anchor.x = puck.x; anchor.y = puck.y; anchor.t = 0; }
-    else if ((anchor.t += dt) > 2.5) {
-      anchor.t = 0;
-      puck.vx = (CX - puck.x) * 1.5 + (Math.random() - 0.5) * 80;
-      puck.vy = puck.y < MID ? 260 : -260;
+    spawnPending(dt);
+
+    // じかんでも ゆきがふる
+    if (S.t >= S.nextSnowT) {
+      S.nextSnowT += 22;
+      if (queueSpawn(0.9)) { sfx.warn(); S.banner = { text: 'ゆきが ふってきた! +1', life: 1.6, max: 1.6, color: COL.mint }; }
     }
-    // 止まりっぱなし対策
-    if (Math.hypot(puck.vx, puck.vy) < 15) {
-      stillT += dt;
-      const nearMid = Math.abs(puck.y - MID) < puck.r + 4;
-      if (stillT > (nearMid ? 1.5 : 4)) {
-        stillT = 0;
-        puck.vx += (CX - puck.x) * 0.6 + (Math.random() - 0.5) * 60;
-        puck.vy += nearMid ? (Math.random() < 0.5 ? -120 : 120) : (MID - puck.y) * 0.5;
-      }
-    } else stillT = 0;
+    S.maxPucks = Math.max(S.maxPucks, livePucks());
+
+    // 演出の時間すすめ
+    for (const m of [P, C]) { m.sq *= 0.82; if (m.mood > 0) m.mood -= dt; }
+    for (const p of S.pucks) p.sq *= 0.84;
+    S.particles = S.particles.filter(q => { q.x += q.vx; q.y += q.vy; q.vx *= 0.94; q.vy *= 0.94; q.vy += 0.05; q.life -= dt; q.spin += 0.2; return q.life > 0; });
+    S.floaters = S.floaters.filter(f => { f.y -= 0.6; f.life -= dt; return f.life > 0; });
+    if (S.banner) { S.banner.life -= dt; if (S.banner.life <= 0) S.banner = null; }
+    S.shake *= 0.86; S.flash *= 0.88; S.goalGlowTop *= 0.93; S.goalGlowBot *= 0.93;
   }
 
-  // ---------- CPU ----------
-  function cpuThink(dt) {
-    thinkT -= dt; cpuStrike -= dt;
-    const inMyHalf = puck.y < MID - 6 && (puck.vy < 150 || puck.y < cpu.y + 10);
-    let fresh = false;
-    if (thinkT <= 0 || !cpuAim) {
-      thinkT = cfg.think; fresh = true; defErr = (Math.random() - 0.5) * cfg.err * 1.6;
-      // ねらう先(上から見て相手ゴール=下)
-      const gx = CX + (Math.random() - 0.5) * cfg.err * 2;
-      const r = Math.random();
-      if (r < cfg.bank / 2) cpuAim = { x: -gx, y: H + 10 };            // 左かべバンク
-      else if (r < cfg.bank) cpuAim = { x: 2 * W - gx, y: H + 10 };   // 右かべバンク
-      else cpuAim = { x: gx, y: H + 10 };
-    }
-    if (!fresh) return;   // 考えるタイミングでだけ目標をきめる(反応のおくれ)
-    if (inMyHalf) {
-      // パックが下から向かってくる&CPUより下:守りながらむかえうつ
-      const ax = cpuAim.x - puck.x, ay = cpuAim.y - puck.y, al = Math.hypot(ax, ay) || 1;
-      let dx = ax / al, dy = ay / al;
-      const back = puck.r + MR + 4;
-      let bx = puck.x - dx * back, by = puck.y - dy * back;
-      if (bx < MR || bx > W - MR) {
-        // かべぎわ:まっすぐ下へうつ
-        dx = puck.x < CX ? 0.25 : -0.25; dy = Math.sqrt(1 - dx * dx);
-        bx = puck.x - dx * back; by = puck.y - dy * back;
-      }
-      const behind = ((cpu.x - puck.x) * dx + (cpu.y - puck.y) * dy) < -(puck.r + MR) * 0.4;
-      const fastUp = puck.vy < -250;
-      if (fastUp && puck.y > cpu.y + 40) {
-        // 速いパックは軌道上でまちぶせ
-        const t = (cfg.defY + 30 - puck.y) / puck.vy;
-        let px = puck.x + puck.vx * Math.max(0, t);
-        // かべ反射を考える
-        for (let k = 0; k < 3; k++) { if (px < 0) px = -px; if (px > W) px = 2 * W - px; }
-        px = puck.x + (px - puck.x) * cfg.predict + defErr;
-        cpuTarget = { x: CX + (px - CX) * 0.9, y: cfg.defY };
-      } else if (behind && Math.hypot(cpu.x - bx, cpu.y - by) < 22) {
-        cpuTarget = { x: puck.x + dx * 70, y: puck.y + dy * 70 }; cpuStrike = 0.3;     // うつ!
-      } else if (by < MR + 2) {
-        // パックがかべぎわ:よこからはじく
-        cpuTarget = { x: puck.x + (puck.x < CX ? 1 : -1) * -40, y: puck.y + 10 };
-        if (Math.hypot(cpu.x - cpuTarget.x, cpu.y - cpuTarget.y) < 12) cpuTarget = { x: puck.x, y: puck.y + 20 };
-      } else {
-        // まわりこむ(パックにぶつからないよう横から)
-        const side = Math.hypot(cpu.x - bx, cpu.y - by);
-        if (!behind && side > 40 && cpu.y > puck.y - 10) {
-          const off = cpu.x < puck.x ? -1 : 1;
-          cpuTarget = { x: puck.x + off * (puck.r + MR + 14), y: puck.y - (puck.r + MR) };
-        } else cpuTarget = { x: bx, y: by };
-      }
+  function onGoal(p, mine) {
+    if (mine) {
+      const mult = S.pucks.length + 1 + S.pending.length; // このゆきだまも ふくめた数
+      S.combo = (S.t - S.lastGoalT < 2.5) ? S.combo + 1 : 1;
+      S.lastGoalT = S.t;
+      S.maxCombo = Math.max(S.maxCombo, S.combo);
+      const pts = 100 * mult * S.combo;
+      S.score += pts; S.goals++;
+      sfx.goal(S.combo);
+      S.shake = 9 + S.combo * 2; S.flash = 0.5; S.flashCol = COL.gold; S.goalGlowTop = 1;
+      S.slow = 0.18;
+      S.cpu.mood = -1.2; // めをまわす
+      S.player.mood = 1.2;
+      burst(p.x, T + 4, 30 + S.combo * 6, [COL.gold, COL.coral, COL.mint, '#ffffff'], 6, 1.1, 3.2);
+      floater(Math.max(70, Math.min(W - 70, p.x)), T + 50, '+' + pts.toLocaleString(), '#ffffff', 26 + Math.min(14, S.combo * 3), 1.2);
+      if (S.combo >= 2) floater(W / 2, MID - 30, S.combo + ' コンボ!', COL.gold, 30 + S.combo * 3, 1.2);
+      // おなじゆきだまが もどってきて、さらに1こ ふえる
+      queueSpawn(0.55, true);
+      if (queueSpawn(0.85)) floater(W / 2, MID + 30, 'ゆきだま +1', COL.mint, 22, 1.0);
+      else floater(W / 2, MID + 30, 'いまは これで MAX!', '#ffffff', 18, 1.0);
     } else {
-      // 守り(考えるタイミングでだけ位置をきめる=反応のおくれ)
-      let px = puck.x;
-      if (puck.vy < -50) {
-        const t = (cfg.defY - puck.y) / puck.vy;
-        px = puck.x + puck.vx * t;
-        for (let k = 0; k < 3; k++) { if (px < 0) px = -px; if (px > W) px = 2 * W - px; }
-        px = puck.x + (px - puck.x) * cfg.predict;
-      }
-      px += defErr;
-      cpuTarget = { x: CX + clamp(px - CX, -GOAL / 2, GOAL / 2) * 0.85, y: cfg.defY };
-    }
-  }
-
-  // ---------- 終了 ----------
-  function finish(cleared) {
-    state = 'over';
-    const rank = total >= 3800 ? 'S' : total >= 2800 ? 'A' : total >= 1600 ? 'B' : 'C';
-    $('resTitle').textContent = cleared ? '🏆 ぜんぶかった!チャンピオン!' : `まけちゃった…(ラウンド ${round + 1})`;
-    $('resScore').textContent = `${total}てん`;
-    $('resRank').textContent = `ランク ${rank}`;
-    $('resInfo').innerHTML = roundLog.join(' / ') + `<br>3てんゴール ${big3}かい`;
-    let best = 0;
-    try { best = Number(localStorage.getItem('snowball-air-hockey-best') || 0); } catch (e) {}
-    if (total > best) { best = total; try { localStorage.setItem('snowball-air-hockey-best', String(best)); } catch (e) {} }
-    $('resBest').textContent = `ベスト ${best}てん`;
-    $('result').classList.remove('hidden');
-  }
-
-  // ---------- 更新 ----------
-  function update(dt) {
-    hitCooldownMe -= dt; hitCooldownCpu -= dt;
-    for (const f of floats) { f.t -= dt; f.y -= 30 * dt; }
-    floats = floats.filter(f => f.t > 0);
-    for (const p of puffs) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; }
-    puffs = puffs.filter(p => p.t > 0);
-    for (const b of cfg.bumpers) if (b.flash) b.flash = Math.max(0, b.flash - dt);
-
-    if (state === 'ready') {
-      timer -= dt;
-      // マレットは動かせる
-      moveMallet(me, ptr.x, ptr.y, 1500, dt, MID, H - MR);
-      if (timer <= 0) { state = 'play'; sfx.go(); }
-    } else if (state === 'play') {
-      stepPhysics(dt);
-    } else if (state === 'goal') {
-      timer -= dt;
-      moveMallet(me, ptr.x, ptr.y, 1500, dt, MID, H - MR);
-      moveMallet(cpu, CX, cfg.defY, cfg.speed, dt, MR, MID);
-      if (timer <= 0) {
-        const s = puck.serveToMe;
-        puck = { x: CX, y: s ? MID + 90 : MID - 90, vx: 0, vy: 0, r: R_MIN };
-        lastLv = 1; stillT = 0; cpuAim = null;
-        state = 'play';
-      }
-    } else if (state === 'roundEnd') {
-      timer -= dt;
-      if (timer <= 0) {
-        if (pScore >= WIN_PTS) {
-          if (round + 1 < ROUNDS.length) startRound(round + 1);
-          else finish(true);
-        } else finish(false);
-      }
+      S.hearts--;
+      S.combo = 0;
+      sfx.concede();
+      S.shake = 16; S.flash = 0.7; S.flashCol = COL.coral; S.goalGlowBot = 1;
+      S.slow = 0.25;
+      S.cpu.mood = 1.2; S.player.mood = -1.2;
+      burst(p.x, B - 4, 26, [COL.coral, '#ffffff', '#ffb3c0'], 5, 0.9, 3);
+      floater(W / 2, B - 70, S.hearts > 0 ? 'いたっ!' : 'ゲームセット', COL.coral, 28, 1.1);
+      renderHearts();
+      const hs = $('hudHearts').children[S.hearts];
+      if (hs) hs.animate([{ transform: 'scale(1.6) rotate(-20deg)' }, { transform: 'scale(.75)' }], { duration: 400 });
+      if (livePucks() === 0) queueSpawn(0.8, true);
+      if (S.hearts <= 0) endGame();
     }
   }
 
   // ---------- 描画 ----------
-  function roundRect(x, y, w, h, r) {
+  function rr(x, y, w, h, r) {
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
-  function draw() {
-    // リンク
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#d6ecff'); g.addColorStop(0.5, '#eef8ff'); g.addColorStop(1, '#d6ecff');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(150,190,230,.35)'; ctx.lineWidth = 1;
-    for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.moveTo(i * 47 - 20, 0); ctx.lineTo(i * 47 + 60, H); ctx.stroke(); }
-    // ゆき
-    for (const s of cfg.snow) {
-      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#b9d4ee'; ctx.lineWidth = 2;
-      if (s.t === 'r') { roundRect(s.x - 6, s.y, s.w + 6, s.h, 18); ctx.fill(); ctx.stroke(); }
-      else { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-      ctx.fillStyle = '#a9c9ea'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const cx = s.t === 'r' ? s.x + s.w / 2 : s.x, cy = s.t === 'r' ? s.y + s.h / 2 : s.y;
-      ctx.fillText('❄', cx, cy - 18); ctx.fillText('❄', cx - 12, cy + 12); ctx.fillText('❄', cx + 12, cy + 6);
+  function drawRink(time) {
+    // 外わく(ボード)
+    ctx.fillStyle = '#22356a'; rr(0, 0, W, H, 22); ctx.fill();
+    // ゴールポケット
+    for (const top of [true, false]) {
+      const gy = top ? 0 : B, gh = T;
+      ctx.fillStyle = '#0e1733'; rr(GX0 - 4, gy - (top ? 6 : 0), GW + 8, gh + 6, 10); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1;
+      for (let x = GX0 + 8; x < GX1; x += 12) { ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(x, gy + gh); ctx.stroke(); }
+      for (let y = gy + 6; y < gy + gh; y += 8) { ctx.beginPath(); ctx.moveTo(GX0, y); ctx.lineTo(GX1, y); ctx.stroke(); }
+      const glow = top ? S.goalGlowTop : S.goalGlowBot;
+      if (glow > 0.02) {
+        ctx.fillStyle = top ? `rgba(255,200,69,${glow * 0.8})` : `rgba(255,90,110,${glow * 0.8})`;
+        rr(GX0 - 4, gy - (top ? 6 : 0), GW + 8, gh + 6, 10); ctx.fill();
+      }
     }
+    // こおり
+    const g = ctx.createLinearGradient(0, T, 0, B);
+    g.addColorStop(0, '#d7ebff'); g.addColorStop(0.5, '#f2f9ff'); g.addColorStop(1, '#d2e7ff');
+    ctx.fillStyle = g; rr(L, T, R - L, B - T, 16); ctx.fill();
+    // こおりのキズ
+    ctx.strokeStyle = 'rgba(120,160,210,.18)'; ctx.lineWidth = 1;
+    for (const s of scratches) { ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + Math.cos(s.a) * s.l, s.y + Math.sin(s.a) * s.l); ctx.stroke(); }
     // ライン
-    ctx.strokeStyle = '#e8414f'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(0, MID); ctx.lineTo(W, MID); ctx.stroke();
-    ctx.strokeStyle = 'rgba(232,65,79,.5)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(CX, MID, 46, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = 'rgba(42,111,184,.4)';
-    ctx.beginPath(); ctx.arc(CX, 0, 80, 0, Math.PI); ctx.stroke();
-    ctx.beginPath(); ctx.arc(CX, H, 80, Math.PI, 0); ctx.stroke();
-    // ゴール
-    ctx.fillStyle = '#1c2a44';
-    ctx.fillRect(CX - GOAL / 2, 0, GOAL, 7); ctx.fillRect(CX - GOAL / 2, H - 7, GOAL, 7);
-    ctx.fillStyle = cfg.color; ctx.fillRect(CX - GOAL / 2 - 6, 0, 6, 12); ctx.fillRect(CX + GOAL / 2, 0, 6, 12);
-    ctx.fillStyle = '#e8414f'; ctx.fillRect(CX - GOAL / 2 - 6, H - 12, 6, 12); ctx.fillRect(CX + GOAL / 2, H - 12, 6, 12);
-    // スコア
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = 'bold 30px sans-serif';
-    ctx.fillStyle = 'rgba(59,79,138,.45)'; ctx.fillText(String(cScore), 10, MID - 26);
-    ctx.fillStyle = 'rgba(232,65,79,.5)'; ctx.fillText(String(pScore), 10, MID + 28);
-    ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = 'rgba(28,28,40,.45)';
-    ctx.fillText(`/${WIN_PTS}`, 34, MID - 20); ctx.fillText(`/${WIN_PTS}`, 34, MID + 34);
-    // バンパー
-    for (const b of cfg.bumpers) {
-      ctx.fillStyle = b.flash ? '#ffe27a' : '#ffd0d4';
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 3, 0, Math.PI * 2); ctx.fill();
-      ctx.font = `${b.r * 1.7}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('🎁', b.x, b.y + 1);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,90,110,.55)';
+    ctx.beginPath(); ctx.moveTo(L, MID); ctx.lineTo(R, MID); ctx.stroke();
+    ctx.strokeStyle = 'rgba(79,214,196,.6)';
+    ctx.beginPath(); ctx.arc(W / 2, MID, 48, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(79,214,196,.6)'; ctx.beginPath(); ctx.arc(W / 2, MID, 5, 0, Math.PI * 2); ctx.fill();
+    // ゴール前の半円
+    ctx.strokeStyle = 'rgba(255,200,69,.8)';
+    ctx.beginPath(); ctx.arc(W / 2, T, 70, 0, Math.PI); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,90,110,.7)';
+    ctx.beginPath(); ctx.arc(W / 2, B, 70, Math.PI, Math.PI * 2); ctx.stroke();
+    // ゴールポスト
+    for (const [x, y, c] of [[GX0, T, COL.gold], [GX1, T, COL.gold], [GX0, B, COL.coral], [GX1, B, COL.coral]]) {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - 1.5, y - 1.5, 2, 0, Math.PI * 2); ctx.fill();
     }
-    // パフ
-    for (const p of puffs) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, p.t * 2)})`; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill(); }
-    // マレット
-    drawMallet(cpu, cfg.color, cfg.icon);
-    drawMallet(me, '#e8414f', '');
-    // パック
-    if (!puck.hidden) {
-      const lv = lvOf(puck.r);
-      ctx.fillStyle = 'rgba(0,30,80,.18)'; ctx.beginPath(); ctx.ellipse(puck.x + 3, puck.y + 4, puck.r, puck.r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
-      if (lv === 3) { ctx.fillStyle = 'rgba(255,210,63,.45)'; ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.r + 6, 0, Math.PI * 2); ctx.fill(); }
-      const pg = ctx.createRadialGradient(puck.x - puck.r * 0.35, puck.y - puck.r * 0.35, 2, puck.x, puck.y, puck.r);
-      pg.addColorStop(0, '#ffffff'); pg.addColorStop(1, lv === 3 ? '#ffe27a' : lv === 2 ? '#cfe3ff' : '#dfe9f5');
-      ctx.fillStyle = pg; ctx.strokeStyle = lv === 3 ? '#d99a00' : '#8fb0d6'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = lv === 3 ? '#a05a00' : '#2a4f80'; ctx.font = `bold ${Math.round(puck.r * 0.95)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(lv), puck.x, puck.y + 1);
-    }
-    // うかぶ文字
-    for (const f of floats) {
-      ctx.globalAlpha = Math.min(1, f.t * 2); ctx.fillStyle = f.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
-      ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.strokeText(f.text, f.x, f.y); ctx.fillText(f.text, f.x, f.y);
-      ctx.globalAlpha = 1;
-    }
-    // バナー
-    if (state === 'ready' || state === 'roundEnd') {
-      ctx.fillStyle = 'rgba(10,22,48,.82)'; roundRect(30, MID - 60, W - 60, 120, 16); ctx.fill();
-      ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(banner, CX, MID - 20);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif';
-      ctx.fillText(state === 'ready' && timer < 0.6 ? 'スタート!' : bannerSub, CX, MID + 22);
+    // ボードのふち
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(GX0, T); ctx.lineTo(L + 16, T); ctx.arcTo(L, T, L, T + 16, 16); ctx.lineTo(L, B - 16); ctx.arcTo(L, B, L + 16, B, 16); ctx.lineTo(GX0, B);
+    ctx.moveTo(GX1, T); ctx.lineTo(R - 16, T); ctx.arcTo(R, T, R, T + 16, 16); ctx.lineTo(R, B - 16); ctx.arcTo(R, B, R - 16, B, 16); ctx.lineTo(GX1, B);
+    ctx.stroke();
+    // かべの小さなライト
+    for (let i = 0; i < 6; i++) {
+      const y = T + 40 + i * ((B - T - 80) / 5);
+      const on = (Math.sin(time * 3 + i) > 0.2);
+      for (const x of [L - 7, R + 7]) {
+        ctx.fillStyle = on ? (i % 2 ? COL.gold : COL.mint) : 'rgba(255,255,255,.15)';
+        ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
     }
   }
-  function drawMallet(m, color, icon) {
-    ctx.fillStyle = 'rgba(0,30,80,.2)'; ctx.beginPath(); ctx.arc(m.x + 3, m.y + 4, MR, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(m.x, m.y, MR, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.arc(m.x, m.y, MR - 6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(m.x, m.y, MR - 10, 0, Math.PI * 2); ctx.fill();
-    if (icon) { ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(icon, m.x, m.y + 1); }
+
+  function drawSnowball(p, time) {
+    const sp = Math.hypot(p.vx, p.vy);
+    const dropY = p.drop > 0 ? -Math.pow(p.drop, 2) * 160 : 0;
+    // 影
+    const shS = p.drop > 0 ? 1 - p.drop * 0.6 : 1;
+    ctx.fillStyle = 'rgba(24,38,74,.18)';
+    ctx.beginPath(); ctx.ellipse(p.x + 3, p.y + PR * 0.7, PR * shS, PR * 0.45 * shS, 0, 0, Math.PI * 2); ctx.fill();
+    // 速いときの残像
+    if (sp > 7 && p.drop === 0) {
+      for (let i = 0; i < p.trail.length; i++) {
+        const t = p.trail[i];
+        ctx.fillStyle = `rgba(255,255,255,${0.08 + i * 0.05})`;
+        ctx.beginPath(); ctx.arc(t.x, t.y, PR * (0.5 + i * 0.08), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.save();
+    ctx.translate(p.x, p.y + dropY);
+    // のび(速さ方向)とつぶれ(衝突方向)
+    if (sp > 1 && p.drop === 0) {
+      const a = Math.atan2(p.vy, p.vx), st = 1 + Math.min(0.28, sp * 0.018);
+      ctx.rotate(a); ctx.scale(st, 1 / st); ctx.rotate(-a);
+    }
+    if (p.sq > 0.01) { ctx.rotate(p.sqA); ctx.scale(1 - p.sq, 1 + p.sq * 0.8); ctx.rotate(-p.sqA); }
+    // からだ
+    const g = ctx.createRadialGradient(-PR * 0.35, -PR * 0.4, 2, 0, 0, PR * 1.1);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#eef6ff'); g.addColorStop(1, '#b9d6f5');
+    ctx.fillStyle = g; ctx.strokeStyle = '#7fa8d6'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, PR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // かお(すすむ向きを みる)
+    const lookA = sp > 0.6 ? Math.atan2(p.vy, p.vx) : 0;
+    const lx = sp > 0.6 ? Math.cos(lookA) * 2.5 : 0, ly = sp > 0.6 ? Math.sin(lookA) * 2 : 0;
+    const scared = p.vy > 3 && p.y > MID + 60;
+    const blink = ((time + p.blink) % 3.5) < 0.12;
+    ctx.fillStyle = COL.navy;
+    if (blink) {
+      ctx.fillRect(-6 + lx, -2 + ly, 4, 1.6); ctx.fillRect(2 + lx, -2 + ly, 4, 1.6);
+    } else {
+      ctx.beginPath(); ctx.arc(-4 + lx, -1.5 + ly, scared ? 2.6 : 2, 0, Math.PI * 2); ctx.arc(4 + lx, -1.5 + ly, scared ? 2.6 : 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-4.6 + lx, -2.3 + ly, 0.8, 0, Math.PI * 2); ctx.arc(3.4 + lx, -2.3 + ly, 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,140,160,.7)';
+    ctx.beginPath(); ctx.arc(-7 + lx, 2.5 + ly, 2, 0, Math.PI * 2); ctx.arc(7 + lx, 2.5 + ly, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = COL.navy; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    if (scared) ctx.arc(lx, 4 + ly, 2, 0, Math.PI * 2);
+    else ctx.arc(lx, 1.5 + ly, 2.6, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function malletBase(m, ring, body, knob) {
+    // 影
+    ctx.fillStyle = 'rgba(24,38,74,.22)';
+    ctx.beginPath(); ctx.ellipse(m.x + 4, m.y + MR * 0.75, MR, MR * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.translate(m.x, m.y);
+    if (m.sq > 0.01) { ctx.rotate(m.sqA); ctx.scale(1 - m.sq, 1 + m.sq * 0.6); ctx.rotate(-m.sqA); }
+    ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(0, 0, MR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = body; ctx.beginPath(); ctx.arc(0, 0, MR * 0.72, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = knob; ctx.beginPath(); ctx.arc(0, -2, MR * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-7, -10, 6, 3.5, -0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  function eyes(mood, time, look) {
+    ctx.fillStyle = COL.navy; ctx.strokeStyle = COL.navy; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    if (mood > 0) { // うれしい ^ ^
+      for (const sx of [-5, 5]) { ctx.beginPath(); ctx.moveTo(sx - 3, -1); ctx.lineTo(sx, -4); ctx.lineTo(sx + 3, -1); ctx.stroke(); }
+    } else if (mood < 0) { // めがまわる @ @
+      for (const sx of [-5, 5]) { ctx.beginPath(); ctx.arc(sx, -2, 3, time * 12, time * 12 + Math.PI * 1.5); ctx.stroke(); }
+    } else {
+      const bl = (time % 3) < 0.1;
+      for (const sx of [-5, 5]) {
+        if (bl) ctx.fillRect(sx - 2.5, -3, 5, 1.6);
+        else { ctx.beginPath(); ctx.arc(sx + look, -3, 2.3, 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+  }
+  function drawPlayer(m, time) {
+    malletBase(m, COL.coral, '#e24257', '#ff8a98');
+    const look = Math.max(-1.5, Math.min(1.5, m.vx * 0.3));
+    eyes(m.mood, time, look);
+    // まゆ(きりっ)
+    if (m.mood === 0 || Math.abs(m.mood) < 0.01) {
+      ctx.strokeStyle = COL.navy; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-8, -8); ctx.lineTo(-3, -7); ctx.moveTo(8, -8); ctx.lineTo(3, -7); ctx.stroke();
+    }
+    ctx.strokeStyle = COL.navy; ctx.lineWidth = 1.6; ctx.beginPath();
+    if (m.mood < 0) ctx.arc(0, 6, 3, Math.PI * 1.1, Math.PI * 1.9); else ctx.arc(0, 2, 3, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    // ゴールドのはちまき
+    ctx.strokeStyle = COL.gold; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -2, MR * 0.5, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    ctx.restore();
+  }
+  function drawCPU(m, time) {
+    // シロクマのみみ
+    ctx.save(); ctx.translate(m.x, m.y);
+    const bob = Math.sin(time * 4) * 1.2;
+    for (const sx of [-1, 1]) {
+      ctx.fillStyle = '#f4f8ff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx * MR * 0.75, -MR * 0.72 + bob, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = COL.mint; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = '#ffc0cc'; ctx.beginPath(); ctx.arc(sx * MR * 0.75, -MR * 0.72 + bob, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    malletBase(m, COL.mint, '#2fb3a3', '#f4f8ff');
+    const look = Math.max(-1.5, Math.min(1.5, m.vx * 0.3));
+    eyes(m.mood, time, look);
+    // はな
+    ctx.fillStyle = COL.navy; ctx.beginPath(); ctx.ellipse(0, 3, 3.2, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = COL.navy; ctx.lineWidth = 1.4; ctx.beginPath();
+    ctx.moveTo(0, 5); ctx.lineTo(0, 7);
+    if (m.mood > 0) { ctx.moveTo(-4, 7); ctx.quadraticCurveTo(0, 11, 4, 7); }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const q of S.particles) {
+      const a = Math.max(0, q.life / q.max);
+      ctx.globalAlpha = a; ctx.fillStyle = q.c;
+      if (q.kind === 'star') {
+        ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.spin);
+        const r = q.r * 1.4;
+        ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.3, -r * 0.3); ctx.lineTo(r, 0); ctx.lineTo(r * 0.3, r * 0.3);
+        ctx.lineTo(0, r); ctx.lineTo(-r * 0.3, r * 0.3); ctx.lineTo(-r, 0); ctx.lineTo(-r * 0.3, -r * 0.3); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      } else { ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function outlinedText(text, x, y, size, color) {
+    ctx.font = `900 ${size}px system-ui, "Hiragino Maru Gothic ProN", sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, size * 0.2); ctx.strokeStyle = COL.navy;
+    ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+  }
+
+  function draw(time) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    if (S.shake > 0.3) ctx.translate((Math.random() - 0.5) * S.shake, (Math.random() - 0.5) * S.shake);
+    drawRink(time);
+    // おちてくる予告(かげ)
+    for (const p of S.pending) {
+      const k = Math.max(0, 1 - p.delay / 0.9);
+      ctx.strokeStyle = `rgba(79,214,196,${0.3 + k * 0.5})`; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(p.x, MID, PR + 6 - k * 4, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const p of S.pucks) if (p.drop === 0) drawSnowball(p, time);
+    drawCPU(S.cpu, time);
+    drawPlayer(S.player, time);
+    for (const p of S.pucks) if (p.drop > 0) drawSnowball(p, time);
+    drawParticles();
+    // ふりつもる雪(手前)
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    for (const f of flakes) { ctx.beginPath(); ctx.arc(f.x + Math.sin(time + f.w) * 4, f.y, f.r, 0, Math.PI * 2); ctx.fill(); }
+    for (const f of S.floaters) {
+      const k = f.life / f.max, pop = k > 0.85 ? 1 + (k - 0.85) * 3 : 1;
+      ctx.globalAlpha = Math.min(1, k * 2.5);
+      outlinedText(f.text, f.x, f.y, f.size * pop, f.color);
+    }
+    ctx.globalAlpha = 1;
+    if (S.banner) {
+      const k = S.banner.life / S.banner.max;
+      ctx.globalAlpha = Math.min(1, k * 3);
+      ctx.fillStyle = 'rgba(24,38,74,.85)'; rr(50, MID - 92, W - 100, 36, 18); ctx.fill();
+      outlinedText(S.banner.text, W / 2, MID - 74, 18, S.banner.color);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    if (S.flash > 0.02) {
+      ctx.globalAlpha = S.flash * 0.35; ctx.fillStyle = S.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    }
   }
 
   // ---------- ループ ----------
-  let last = performance.now();
-  function loop(now) {
-    const dt = Math.min(0.033, (now - last) / 1000); last = now;
-    if (state !== 'title' && state !== 'over') update(dt);
-    draw();
-    requestAnimationFrame(loop);
+  let lastTs = 0, acc = 0;
+  const FIX = 1 / 60;
+  function frame(ts) {
+    const time = ts / 1000;
+    const dt = Math.min(0.1, (ts - (lastTs || ts)) / 1000); lastTs = ts;
+    for (const f of flakes) { f.y += f.s; if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; } }
+    if (S.running) {
+      let scale = 1;
+      if (S.slow > 0) { S.slow -= dt; scale = 0.3; }
+      acc += dt * scale;
+      let n = 0;
+      while (acc >= FIX && n < 8) { step(FIX); acc -= FIX; n++; if (!S.running) break; }
+      updateHUD();
+    } else {
+      // 待機中:シロクマとマレットがゆらゆら
+      S.cpu.x = W / 2 + Math.sin(time * 1.3) * 40; S.cpu.vx = Math.cos(time * 1.3) * 2;
+      S.particles = S.particles.filter(q => { q.x += q.vx; q.y += q.vy; q.vx *= 0.94; q.vy *= 0.94; q.vy += 0.05; q.life -= dt; return q.life > 0; });
+      S.floaters = S.floaters.filter(f => { f.y -= 0.6; f.life -= dt; return f.life > 0; });
+      S.shake *= 0.86; S.flash *= 0.88;
+      if (S.shown < S.score) updateHUD();
+    }
+    draw(time);
+    requestAnimationFrame(frame);
   }
-  resetPositions(true);
-  requestAnimationFrame(loop);
 
-  // テスト用フック
-  window.__airHockey = {
-    get state() { return state; }, get puck() { return puck; }, get me() { return me; }, get cpu() { return cpu; },
-    get score() { return { p: pScore, c: cScore, total, round }; },
-    setPtr(x, y) { ptr.x = x; ptr.y = y; }, startGame, update, startRound
-  };
+  // ---------- 開始・終了 ----------
+  function start() {
+    initAudio();
+    S = newState();
+    S.running = true;
+    lastMult = 0; acc = 0;
+    $('intro').classList.add('hidden'); $('result').classList.add('hidden');
+    renderHearts(); updateHUD();
+    sfx.start();
+    floater(W / 2, MID + 140, 'うえのゴールへ はじけ!', COL.gold, 22, 1.8);
+  }
+  function endGame() {
+    S.running = false; S.over = true;
+    S.player.mood = -9; S.cpu.mood = 9;
+    setTimeout(() => sfx.over(), 250);
+    const newBest = S.score > best;
+    if (newBest) { best = S.score; try { localStorage.setItem('fueru-yukidama-hockey-best', String(best)); } catch (e) {} }
+    setTimeout(() => {
+      $('resTitle').textContent = newBest && S.score > 0 ? 'ベストこうしん!' : 'おしまい!';
+      $('resScore').textContent = S.score.toLocaleString();
+      $('resBest').textContent = newBest && S.score > 0 ? '★ じこベスト!' : 'ベスト ' + best.toLocaleString();
+      $('stGoals').textContent = S.goals;
+      $('stCombo').textContent = S.maxCombo;
+      $('stMax').textContent = S.maxPucks + 'こ';
+      $('stTime').textContent = Math.floor(S.t) + 'びょう';
+      $('result').classList.remove('hidden');
+      $('retryBtn').focus();
+    }, 900);
+  }
+  $('startBtn').addEventListener('click', start);
+  $('retryBtn').addEventListener('click', start);
+  $('shareBtn').addEventListener('click', () => {
+    const balls = '⚪'.repeat(Math.min(MAXP, S.maxPucks));
+    const text = `ふえるふえる!ゆきだまホッケー\n🏒 ${S.score.toLocaleString()}点 / ゴール${S.goals} / ${S.maxCombo}コンボ\n${balls}`;
+    const done = () => { $('shareBtn').textContent = 'コピーしたよ!'; setTimeout(() => { $('shareBtn').textContent = 'けっかをコピー'; }, 1500); };
+    try { navigator.clipboard.writeText(text).then(done, done); } catch (e) { done(); }
+  });
+
+  S = newState();
+  renderHearts();
+  window.__yukidama = { get S() { return S; } }; // 動作確認用
+  requestAnimationFrame(frame);
 })();
