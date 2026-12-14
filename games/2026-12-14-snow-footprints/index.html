@@ -3,105 +3,83 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>きえるまえに!ゆきのあしあとたんてい — DAILY GAMES</title>
+<title>おいかけて!ゆきのあしあとたんてい — DAILY GAMES</title>
 <style>
-  :root { --gold:#ffd23f; --red:#e8414f; --snow:#fffdf5; --ink:#1c1c28; }
+  :root { --navy:#1d2b53; --snow:#f4f8ff; --ice:#8fb3d9; --red:#ff5a5f; --gold:#ffc845; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html, body { overflow-x:hidden; }
   body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
-    background:linear-gradient(180deg,#203a63,#0d1a36); color:var(--snow); min-height:100vh;
-    -webkit-user-select:none; user-select:none; }
-  .wrap { max-width:420px; margin:0 auto; padding:8px 12px 24px; }
-  header { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px; }
-  header a { color:var(--snow); text-decoration:none; font-size:.85rem; border-bottom:2px dotted var(--red);
-    min-height:44px; display:inline-flex; align-items:center; }
-  h1 { color:var(--gold); font-size:1rem; }
-  .hud { display:flex; justify-content:space-between; gap:4px; font-size:.8rem; font-weight:700; margin-bottom:4px; flex-wrap:wrap; }
-  .hud span { background:rgba(255,255,255,.1); border-radius:8px; padding:4px 7px; white-space:nowrap; }
-  .tbar { height:8px; background:rgba(255,255,255,.15); border-radius:4px; overflow:hidden; margin-bottom:6px; }
-  .tbar i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#7fd1ff,#ffffff); transition:width .1s linear; }
+    background:linear-gradient(180deg,#2a3d72,#1d2b53 60%); color:var(--snow); min-height:100vh;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .wrap { max-width:440px; margin:0 auto; padding:4px 12px 16px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  header a { color:var(--snow); text-decoration:none; font-size:.85rem; min-height:44px; display:inline-flex; align-items:center;
+    border-bottom:2px dotted var(--red); }
+  header h1 { font-size:.95rem; color:var(--gold); letter-spacing:.02em; }
   .stage { display:flex; justify-content:center; }
-  canvas#game { display:block; width:100%; max-width:min(100%, calc((100vh - 290px) * 0.8333)); height:auto;
-    border:3px solid #9cc7f0; border-radius:12px; background:#f3f8ff; touch-action:none; cursor:pointer; }
-  .legend { display:flex; justify-content:center; margin-top:6px; }
-  .legend canvas { width:100%; max-width:360px; height:auto; background:rgba(255,255,255,.92); border-radius:8px; }
-  .cards { display:flex; gap:5px; margin-top:8px; justify-content:center; flex-wrap:wrap; }
-  .card { min-width:58px; min-height:48px; font-family:inherit; font-weight:700; font-size:1.25rem; border-radius:10px;
-    border:2px solid #9cc7f0; background:rgba(255,255,255,.12); color:var(--snow); cursor:pointer; padding:2px 6px;
-    display:inline-flex; align-items:center; gap:4px; position:relative; }
-  .card .g { display:inline-flex; width:24px; height:24px; border-radius:50%; align-items:center; justify-content:center;
-    font-size:.85rem; color:#fff; border:2px solid #fff; }
-  .card.sel { background:var(--gold); border-color:#fff; color:var(--ink); }
-  .card .to { font-size:.75rem; min-width:12px; }
-  .card.ok { background:#3c9a5f; border-color:#bff0cf; }
-  .card.ng { background:#b53a46; border-color:#ffc4ca; }
-  .act { display:block; width:100%; margin-top:8px; min-height:50px; font-family:inherit; font-weight:800; font-size:1.05rem;
-    border-radius:12px; border:0; background:var(--gold); color:var(--ink); box-shadow:0 4px 0 #b8912a; cursor:pointer; }
-  .act:disabled { opacity:.4; box-shadow:none; }
-  .keys { font-size:.72rem; color:#a9c6e8; text-align:center; margin-top:8px; line-height:1.6; }
-  .overlay { position:fixed; inset:0; background:rgba(8,18,40,.95); display:flex; justify-content:center; overflow-y:auto; z-index:10; }
-  .overlay .in { max-width:440px; width:100%; padding:20px 16px 30px; text-align:center; margin:auto 0; }
-  .overlay h2 { color:var(--gold); font-size:1.3rem; margin-bottom:8px; line-height:1.4; }
-  .overlay p { line-height:1.6; font-size:.86rem; margin-bottom:5px; }
-  .overlay .box { background:rgba(255,255,255,.08); border-radius:10px; padding:9px 12px; text-align:left; margin:6px 0; }
-  .btn { margin-top:12px; font-family:inherit; font-weight:700; font-size:1.1rem; background:var(--gold); color:var(--ink);
-    border:0; border-radius:12px; padding:0 36px; min-height:52px; box-shadow:0 5px 0 #b8912a; cursor:pointer; }
-  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #b8912a; }
+  canvas#game { display:block; width:100%; max-width:min(100%, calc((100vh - 64px) * 0.6)); height:auto; aspect-ratio:3/5;
+    border-radius:16px; border:3px solid var(--ice); background:var(--snow); touch-action:none; cursor:crosshair;
+    box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  .overlay { position:fixed; inset:0; background:rgba(16,26,56,.88); display:flex; justify-content:center; align-items:center;
+    overflow-y:auto; z-index:10; padding:16px; }
+  .card { width:100%; max-width:360px; background:var(--snow); color:var(--navy); border-radius:20px; padding:18px 16px 20px;
+    text-align:center; border:4px solid var(--ice); box-shadow:0 10px 0 rgba(0,0,0,.25); }
+  .card h2 { font-size:1.35rem; line-height:1.35; margin-bottom:6px; }
+  .card h2 small { display:block; font-size:.8rem; color:#5b77a6; }
+  .card canvas { width:100%; height:auto; border-radius:12px; display:block; margin:6px 0 10px; }
+  .rules { list-style:none; text-align:left; font-size:.95rem; line-height:1.55; font-weight:700; }
+  .rules li { padding:2px 0; }
+  .rules b { color:#d9363c; }
+  .ctl { font-size:.78rem; color:#5b77a6; margin-top:8px; line-height:1.5; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:800; font-size:1.15rem; background:var(--gold); color:var(--navy);
+    border:0; border-radius:14px; padding:0 34px; min-height:54px; box-shadow:0 5px 0 #c98f12; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #c98f12; }
+  .btn.sub { background:#dfe9f7; box-shadow:0 5px 0 var(--ice); font-size:.95rem; padding:0 18px; }
+  .btns { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .big { font-size:2.6rem; font-weight:900; color:var(--navy); line-height:1.1; }
+  .big small { font-size:1rem; }
+  .info { font-size:.9rem; font-weight:700; margin-top:4px; }
+  .oshii { color:#d9363c; font-weight:900; margin-top:4px; min-height:1.2em; }
+  .best { font-size:.8rem; color:#5b77a6; margin-top:4px; }
   .hidden { display:none !important; }
-  .big { font-size:2.2rem; color:var(--gold); font-weight:900; margin:6px 0; }
-  kbd { background:#fff; color:var(--ink); border-radius:4px; padding:0 5px; font-size:.78rem; }
+  kbd { background:var(--navy); color:var(--snow); border-radius:4px; padding:0 5px; font-size:.75rem; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>🐾 ゆきのあしあとたんてい</h1>
     <a href="../../index.html">← トップへ</a>
+    <h1>🐾 ゆきのあしあとたんてい</h1>
   </header>
-
-  <div class="hud">
-    <span id="hudRound">ラウンド 0/8</span>
-    <span id="hudLife">❤️❤️❤️</span>
-    <span id="hudScore">0てん</span>
-  </div>
-  <div class="tbar"><i id="tbar"></i></div>
-
-  <div class="stage">
-    <canvas id="game" width="720" height="864"></canvas>
-  </div>
-  <div class="legend"><canvas id="legend" width="720" height="96"></canvas></div>
-  <div class="cards" id="cards"></div>
-  <button type="button" class="act" id="act" disabled>こたえあわせ</button>
-  <p class="keys">📱 どうぶつをタップ → かくれがをタップ<br>
-  ⌨️ <kbd>1</kbd>〜<kbd>5</kbd> どうぶつ <kbd>A</kbd>〜<kbd>F</kbd> かくれが <kbd>Enter</kbd> けってい</p>
+  <div class="stage"><canvas id="game" width="720" height="1200" aria-label="ゲーム画面"></canvas></div>
 </div>
 
 <div class="overlay" id="intro">
-  <div class="in">
-    <h2>🐾 きえるまえに!<br>ゆきのあしあとたんてい</h2>
-    <p>ゆきのはらっぱに、どうぶつたちが<b>かくれんぼ</b>をしにきたよ。<br>のこった<b>あしあと</b>をたどって、だれがどこにかくれたか当てよう!</p>
-    <div class="box">
-      <p>🚪 どうぶつはまわりの<b>入口(①②…)</b>からはいって、🌲🪨⛄などの<b>かくれが</b>でとまっている。</p>
-      <p>🐾 あしあとの<b>かたち</b>はどうぶつごとにちがう(下の見本を見てね)。</p>
-      <p>🌨️ ゆきがふって、<b>ふるいあしあと(入口がわ)からきえていく!</b>じかんぎれまでにこたえよう。</p>
-      <p>👯 ラウンド3からは<b>おなじどうぶつが2ひき</b>!入口の番号からたどらないと見分けられないよ。</p>
-      <p>☁️ ラウンド4からは<b>ふきだまり</b>があしあとをかくす。</p>
-    </div>
-    <div class="box">
-      <p>👆 下の<b>どうぶつカード</b>をタップ → <b>かくれが</b>をタップでわりあて。ぜんぶきめたら「こたえあわせ」。</p>
-      <p>❌ まちがえると ❤️ がへる。8ラウンドクリアをめざそう!</p>
-    </div>
+  <div class="card">
+    <h2><small>おいかけて!</small>ゆきのあしあとたんてい</h2>
+    <canvas id="demo" width="640" height="300"></canvas>
+    <ul class="rules">
+      <li>🐾 どうぶつの<b>あしあとを ふんで</b> おいかけよう</li>
+      <li>🌨️ うしろから <b>ふぶきぐも</b>が あしあとを けしてくる!</li>
+      <li>🔍 かくれた どうぶつを みつけたら つぎの どうぶつへ</li>
+    </ul>
+    <p class="ctl">📱 ゆびで ドラッグ ／ ⌨️ <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> か <kbd>WASD</kbd></p>
     <button type="button" class="btn" id="startBtn">スタート</button>
   </div>
 </div>
 
 <div class="overlay hidden" id="result">
-  <div class="in">
-    <h2 id="resTitle">けっか</h2>
-    <div class="big" id="resScore">0てん</div>
-    <p id="resDetail"></p>
-    <p id="resBest"></p>
-    <button type="button" class="btn" id="retryBtn">もういちど</button>
+  <div class="card">
+    <h2 id="resTitle">ふぶきに おいつかれた!</h2>
+    <canvas id="resFaces" width="640" height="120"></canvas>
+    <div class="big"><span id="resScore">0</span><small>てん</small></div>
+    <p class="info" id="resInfo"></p>
+    <p class="oshii" id="resOshii"></p>
+    <p class="best" id="resBest"></p>
+    <div class="btns">
+      <button type="button" class="btn" id="retryBtn">もういちど</button>
+      <button type="button" class="btn sub" id="shareBtn">けっかを コピー</button>
+    </div>
   </div>
 </div>
 
