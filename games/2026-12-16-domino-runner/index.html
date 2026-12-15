@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ならべてにげろ!ペンギンドミノ — DAILY GAMES</title>
+<style>
+  :root { --night:#12324a; --ice:#bfe6f2; --red:#e8434f; --cream:#fff6e0; --gold:#ffc94a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { overflow-x:hidden; }
+  body { font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic",sans-serif;
+    background:linear-gradient(180deg,#1b4664,#12324a 60%); color:var(--cream); min-height:100vh;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .wrap { max-width:440px; margin:0 auto; padding:4px 12px 16px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  header a { color:var(--cream); text-decoration:none; font-size:.85rem; min-height:44px; display:inline-flex; align-items:center;
+    border-bottom:2px dotted var(--red); }
+  header h1 { font-size:.95rem; color:var(--gold); }
+  .stage { display:flex; justify-content:center; }
+  canvas#game { display:block; width:100%; max-width:min(100%, calc((100vh - 64px) * 0.6)); height:auto; aspect-ratio:3/5;
+    border-radius:16px; border:3px solid var(--ice); background:var(--ice); touch-action:none; cursor:crosshair;
+    box-shadow:0 8px 24px rgba(0,0,0,.35); }
+  .overlay { position:fixed; inset:0; background:rgba(10,28,44,.88); display:flex; justify-content:center; align-items:center;
+    overflow-y:auto; z-index:10; padding:16px; }
+  .card { width:100%; max-width:360px; background:var(--cream); color:var(--night); border-radius:20px; padding:18px 16px 20px;
+    text-align:center; border:4px solid var(--red); box-shadow:0 10px 0 rgba(0,0,0,.25); }
+  .card h2 { font-size:1.35rem; line-height:1.35; margin-bottom:6px; }
+  .card h2 small { display:block; font-size:.8rem; color:var(--red); }
+  .card canvas { width:100%; height:auto; border-radius:12px; display:block; margin:6px 0 10px; }
+  .rules { list-style:none; text-align:left; font-size:.95rem; line-height:1.55; font-weight:700; }
+  .rules li { padding:2px 0; }
+  .rules b { color:var(--red); }
+  .ctl { font-size:.78rem; color:#3d6a86; margin-top:8px; line-height:1.5; }
+  .btn { margin-top:12px; font-family:inherit; font-weight:800; font-size:1.15rem; background:var(--gold); color:var(--night);
+    border:0; border-radius:14px; padding:0 34px; min-height:54px; box-shadow:0 5px 0 #c4911a; cursor:pointer; }
+  .btn:active { transform:translateY(3px); box-shadow:0 2px 0 #c4911a; }
+  .btn.sub { background:#dff1f8; box-shadow:0 5px 0 #8fc3d8; font-size:.95rem; padding:0 18px; }
+  .btns { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .big { font-size:2.6rem; font-weight:900; line-height:1.1; }
+  .info { font-size:.9rem; font-weight:700; margin-top:4px; }
+  .oshii { color:var(--red); font-weight:900; margin-top:4px; min-height:1.2em; }
+  .best { font-size:.8rem; color:#3d6a86; margin-top:4px; }
+  .hidden { display:none !important; }
+  kbd { background:var(--night); color:var(--cream); border-radius:4px; padding:0 5px; font-size:.75rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="../../index.html">← トップへ</a>
+    <h1>🐧 ペンギンドミノ</h1>
+  </header>
+  <div class="stage"><canvas id="game" width="720" height="1200" aria-label="ゲーム画面"></canvas></div>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="card">
+    <h2><small>ならべてにげろ!</small>ペンギンドミノ</h2>
+    <canvas id="demo" width="640" height="260"></canvas>
+    <ul class="rules">
+      <li>🐧 ゆびの ほうへ ドミノを ならべつづけよう</li>
+      <li>💥 <b>あなや かべ</b>に ぶつけたら とぎれて おわり</li>
+      <li>🎁 プレゼントを たおすと とくてん <b>×2, ×3…</b></li>
+    </ul>
+    <p class="ctl">📱 さわって ゆびの ほうへ ／ ⌨️ <kbd>←</kbd><kbd>→</kbd> か <kbd>A</kbd><kbd>D</kbd> で まがる</p>
+    <button type="button" class="btn" id="startBtn">スタート</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="result">
+  <div class="card">
+    <h2 id="resTitle">とぎれた!</h2>
+    <div class="big" id="resScore">0</div>
+    <p class="info" id="resInfo"></p>
+    <p class="oshii" id="resOshii"></p>
+    <p class="best" id="resBest"></p>
+    <div class="btns">
+      <button type="button" class="btn" id="retryBtn">もういちど</button>
+      <button type="button" class="btn sub" id="shareBtn">けっかを コピー</button>
+    </div>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
